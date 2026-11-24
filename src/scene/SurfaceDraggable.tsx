@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Group, Matrix3, Plane, Vector3 } from 'three'
+import { lockOrbit, unlockOrbit } from './orbitLock'
 
 /** 超过这个屏幕位移后才把手势认作拖拽；否则按点击处理。 */
 const DRAG_THRESHOLD_PX = 5
@@ -203,6 +204,7 @@ const SurfaceDraggable = forwardRef<Group, SurfaceDraggableProps>(function Surfa
       if (state) {
         rollback(state)
         releaseCapture(state)
+        unlockOrbit()
       }
       document.body.style.cursor = ''
       invalidate()
@@ -232,6 +234,7 @@ const SurfaceDraggable = forwardRef<Group, SurfaceDraggableProps>(function Surfa
       if (!state || state.pointerId !== event.pointerId) return
       event.stopPropagation()
       drag.current = null
+      unlockOrbit()
       if (cancelled) rollback(state)
       else if (!state.moved) onTap?.()
       releaseCapture(state)
@@ -267,6 +270,7 @@ const SurfaceDraggable = forwardRef<Group, SurfaceDraggableProps>(function Surfa
       captureTarget,
     }
     document.body.style.cursor = 'grabbing'
+    lockOrbit()
     invalidate()
   }
 
@@ -324,6 +328,7 @@ const SurfaceDraggable = forwardRef<Group, SurfaceDraggableProps>(function Surfa
     if (state) {
       rollback(state)
       releaseCapture(state)
+      unlockOrbit()
     }
     document.body.style.cursor = ''
     invalidate()
@@ -332,7 +337,10 @@ const SurfaceDraggable = forwardRef<Group, SurfaceDraggableProps>(function Surfa
   useEffect(
     () => () => {
       const state = drag.current
-      if (state) releaseCapture(state)
+      if (state) {
+        releaseCapture(state)
+        unlockOrbit()
+      }
       onHoverChange?.(false)
       document.body.style.cursor = ''
     },

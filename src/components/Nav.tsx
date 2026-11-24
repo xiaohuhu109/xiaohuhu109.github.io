@@ -60,7 +60,7 @@ export default function Nav() {
           aria-controls={menuId}
           onClick={() => setOpen((v) => !v)}
         >
-          <span className="nav__label">{open ? 'CLOSE' : 'MENU'}</span>
+          <span className="nav__label">{open ? '收起' : '菜单'}</span>
           <span className="nav__caret" aria-hidden="true" />
           <span className="nav__rule" />
         </button>

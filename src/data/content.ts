@@ -29,9 +29,9 @@ export const HERO = {
 }
 
 /* ── 出处与源码 ───────────────────────────────────────
- * 本站是对小红书博主 momo 的 Locker 个人网站的复刻练习：视觉创意归原作者，
- * 这条出处要一直挂在页面上（左下角 Credit 组件），不是只写在 README 里。
- * repoUrl 是开源仓库地址，换仓库时只改这一处。 */
+ * 本站基于 momo 的 Locker 个人网站（qzz0518/locker-folio）复刻改造。
+ * 按 DHL 的要求，页面左下角的出处与仓库链接已移除；
+ * 开源项目的版权与出处声明仍保留在仓库 README 中。 */
 export const CREDIT = {
   author: 'momo',
   platform: '小红书',
@@ -42,10 +42,10 @@ export const CREDIT = {
 
 /* ── 顶部导航 ─────────────────────────────────────────── */
 export const NAV = [
-  { id: 'about', label: 'ABOUT' },
-  { id: 'skills', label: 'SKILLS' },
-  { id: 'work', label: 'SELECTED WORK' },
-  { id: 'contact', label: 'CONTACT' },
+  { id: 'about', label: '关于' },
+  { id: 'skills', label: '技能' },
+  { id: 'work', label: '作品' },
+  { id: 'contact', label: '联系' },
 ] as const
 
 /* ── ABOUT：工牌 ─────────────────────────────────────── */
