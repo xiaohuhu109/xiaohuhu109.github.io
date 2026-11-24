@@ -103,11 +103,11 @@ export default function AboutCard() {
               <span className="idc__cv">{ABOUT.email}</span>
             </div>
             <div className="idc__contact idc__contact--mid">
-              <span className="idc__ck">PHONE</span>
-              <span className="idc__cv">{ABOUT.phone}</span>
+              <span className="idc__ck">WECHAT</span>
+              <span className="idc__cv">{ABOUT.wechat}</span>
             </div>
             <div className="idc__tag" aria-hidden>
-              <span className="idc__tagTop">待填写</span>
+              <span className="idc__tagTop">{ABOUT.name}</span>
               <span className="idc__tagBody">2027</span>
             </div>
           </div>

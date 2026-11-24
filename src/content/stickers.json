@@ -1,0 +1,30 @@
+{
+  "_说明": "柜门内侧的贴纸清单。改完保存，浏览器会自动刷新。",
+  "_坐标说明": "left / top 是贴纸左上角在门面上的百分比（0–1）。想往右挪就加大 left，想往下挪就加大 top。width 是宽度占门宽的比例，越大越宽，高度会按图片比例自动算。",
+  "_开关说明": "把任意一张的 \"on\" 改成 false 就会隐藏这张贴纸；改回 true 恢复。",
+  "_换图说明": "url 只能填 public/assets/ 里已有的图片。想换成别的贴纸，就从 /assets/obj2/ 里挑另一张（stk1 – stk11），把 url 换掉即可。",
+  "_新增说明": "复制一整块 { ... } ，逗号隔开就能多贴一张。id 不能和已有的重复。",
+
+  "stickers": [
+    { "id": "stk-jad", "note": "顶部左侧大字标语", "url": "/assets/obj2/stk10.webp", "left": 0.06, "top": 0.1, "width": 0.34, "rot": 0, "on": true },
+    { "id": "stk-nowadays", "note": "顶部右侧大字标语", "url": "/assets/obj2/stk11.webp", "left": 0.49, "top": 0.09, "width": 0.34, "rot": 0, "on": true },
+    { "id": "tapes", "note": "中上部胶带条", "url": "/assets/obj/tapes.webp", "left": 0.03, "top": 0.46, "width": 0.26, "rot": 0, "on": true },
+    { "id": "stk-love", "note": "左上爱心", "url": "/assets/obj2/stk6.webp", "left": 0.04, "top": 0.14, "width": 0.21, "rot": -4, "on": true },
+    { "id": "stk-wizard", "note": "右上小人", "url": "/assets/obj2/stk5.webp", "left": 0.72, "top": 0.18, "width": 0.18, "rot": 6, "on": true },
+    { "id": "stk-girl", "note": "左侧人像", "url": "/assets/obj2/stk1.webp", "left": 0.04, "top": 0.29, "width": 0.17, "rot": -2, "on": true },
+    { "id": "stk-cat", "note": "右侧小猫", "url": "/assets/obj2/stk3.webp", "left": 0.71, "top": 0.3, "width": 0.17, "rot": 3, "on": true },
+    { "id": "stk-photo", "note": "左中照片卡", "url": "/assets/obj2/stk4.webp", "left": 0.13, "top": 0.45, "width": 0.14, "rot": -5, "on": true },
+    { "id": "stk-duo", "note": "正中双人", "url": "/assets/obj2/stk2.webp", "left": 0.42, "top": 0.435, "width": 0.25, "rot": 2, "on": true },
+    { "id": "stk-red", "note": "右中红色贴纸", "url": "/assets/obj2/stk7.webp", "left": 0.49, "top": 0.57, "width": 0.24, "rot": -3, "on": true },
+    { "id": "stk-omg", "note": "中下 OMG 字", "url": "/assets/obj2/stk8.webp", "left": 0.26, "top": 0.605, "width": 0.23, "rot": 4, "on": true },
+    { "id": "stk-flower", "note": "右中小花", "url": "/assets/obj2/stk9.webp", "left": 0.73, "top": 0.54, "width": 0.13, "rot": -6, "on": true },
+
+    { "id": "stk-love-lower", "note": "下半区·左爱心", "url": "/assets/obj2/stk6.webp", "left": 0.06, "top": 0.69, "width": 0.16, "rot": 7, "on": true },
+    { "id": "stk-photo-lower", "note": "下半区·左照片", "url": "/assets/obj2/stk4.webp", "left": 0.25, "top": 0.72, "width": 0.11, "rot": 5, "on": true },
+    { "id": "stk-duo-lower", "note": "下半区·中双人", "url": "/assets/obj2/stk2.webp", "left": 0.4, "top": 0.735, "width": 0.2, "rot": -5, "on": true },
+    { "id": "stk-wizard-lower", "note": "下半区·右小人", "url": "/assets/obj2/stk5.webp", "left": 0.69, "top": 0.7, "width": 0.15, "rot": -8, "on": true },
+    { "id": "stk-girl-lower", "note": "下半区·左人像", "url": "/assets/obj2/stk1.webp", "left": 0.04, "top": 0.775, "width": 0.13, "rot": 4, "on": true },
+    { "id": "stk-omg-lower", "note": "下半区·OMG", "url": "/assets/obj2/stk8.webp", "left": 0.59, "top": 0.79, "width": 0.18, "rot": 6, "on": true },
+    { "id": "stk-flower-lower", "note": "下半区·右小花", "url": "/assets/obj2/stk9.webp", "left": 0.82, "top": 0.79, "width": 0.1, "rot": -8, "on": true }
+  ]
+}

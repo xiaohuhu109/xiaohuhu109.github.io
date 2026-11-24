@@ -26,6 +26,7 @@ import {
   FrontProps,
 } from './Props'
 import { CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR } from './sceneConfig'
+import { THEME } from './materials'
 import ZoomControls, { ZoomInput } from './ZoomControls'
 import './hero.css'
 
@@ -71,7 +72,8 @@ export default function HeroSceneCanvas() {
   const debugGrid = import.meta.env.DEV && query.get('grid') === '1'
 
   return (
-    <div className="hero">
+    // 背景柔光跟着柜体主色走：换主题时不用改 CSS，由 THEME.room 覆盖
+    <div className="hero" style={{ background: THEME.room }}>
       {/* 远景尘埃排在 canvas 之前：会被柜体挡住，形成"柜子后面有空气"的纵深 */}
       <AmbienceFar />
       <Canvas

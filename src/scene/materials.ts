@@ -3,34 +3,39 @@
  *
  * 统一 Metallic-Roughness：柜体是烤漆金属，低 metalness、中等 roughness，
  * 高光靠主光和半球光形成，不在贴图里画高光。
- * 颜色取自 参考画面 的采样，再按 ACES 色调映射
- * 与曝光 1.06 反推回 albedo。
+ *
+ * ── 主色从哪来 ────────────────────────────────────────────
+ * 颜色不在这个文件里了。柜体主色是一套可切换的预设，定义在 ./themes.ts，
+ * 当前用哪一套由 src/content/theme.json 的 preset 字段决定。
+ * 这一层只负责「挑一套出来」并暴露出 PALETTE，其余代码不用改。
+ *
+ * 临时对比别的配色：网址后面加 ?theme=cream（不改文件，刷新即还原）。
  * ========================================================================== */
 
-export const PALETTE = {
-  /** 门面：浅薄荷绿（马卡龙低饱和） */
-  door: '#dcefe4',
-  /** 门内侧：比外侧再亮一点 */
-  doorInner: '#e8f5ec',
-  /** 柜壳与立柱：稍深的鼠尾草绿 */
-  frame: '#a8cfb9',
-  /** 顶盖：受光最足 */
-  cap: '#c8e5d4',
-  /** 底座 */
-  plinth: '#b4d6c2',
-  /** 柜腔内壁：饱和的薄荷绿，深处靠 AO 压暗 */
-  cavity: '#5f9c7d',
-  /** 柜腔后壁比侧壁亮一点，避免整腔糊成一块 */
-  cavityBack: '#78b394',
-  /** 隔板 */
-  shelf: '#a6cfb6',
-  /** 把手底板 */
-  handlePlate: '#93b5a2',
-  /** 把手嵌条 */
-  handleGrip: '#6fa88a',
-  /** 通风槽底衬：槽与槽之间那条暗色 */
-  ventBack: '#7a9d88',
-} as const
+import themeConfig from '../content/theme.json'
+import { DEFAULT_THEME, THEMES, type Palette } from './themes'
+
+/**
+ * 决定用哪套主色。
+ *
+ * 优先级：网址参数 ?theme=xxx > theme.json 的 preset > 默认薄荷绿。
+ * 网址参数只在浏览器里读，所以先判 window —— 构建期（Node）没有它。
+ */
+function pickThemeId(): string {
+  if (typeof window !== 'undefined') {
+    const q = new URLSearchParams(window.location.search).get('theme')
+    if (q && THEMES[q]) return q
+  }
+  const configured = (themeConfig as { preset?: string }).preset
+  if (configured && THEMES[configured]) return configured
+  return DEFAULT_THEME
+}
+
+/** 当前生效的整套主题（配色 + 背景） */
+export const THEME = THEMES[pickThemeId()]
+
+/** 柜体各部分的颜色。用法不变：PALETTE.door / PALETTE.frame …… */
+export const PALETTE: Palette = THEME.palette
 
 /** 柜体烤漆的通用参数 */
 export const PAINT = { roughness: 0.52, metalness: 0.08 } as const
