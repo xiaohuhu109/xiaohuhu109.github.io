@@ -1,0 +1,150 @@
+/* 首屏氛围层。
+   全部 pointer-events: none，不参与拾取与手势。
+   容器上不要加 contain / isolation / opacity：会切断 mix-blend-mode 与页面的混合。 */
+
+.amb {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* 远景尘埃压在背景上，正片叠底后才在米白底上显形 */
+.amb--far {
+  mix-blend-mode: multiply;
+}
+
+.amb__p {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--sz);
+  height: var(--sz);
+  margin: calc(var(--sz) / -2);
+  border-radius: 50%;
+  /* 中心留一段实色再淡出：散景光球的特征，线性一路渐隐会变成雾团 */
+  background: radial-gradient(
+    circle at 50% 46%,
+    var(--tint) 0%,
+    var(--tint) 34%,
+    transparent 68%
+  );
+  /* 一层很淡的外发光，让光球读起来像"在空气里发亮"，而不是贴在柜面的圆片 */
+  box-shadow: 0 0 10px 2px rgba(255, 243, 208, 0.42);
+  filter: blur(var(--blur));
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: amb-float var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+
+/* 微尘只在柜腔、阴影这类暗部提亮；浅色柜门上自动消失，不会像屏幕上的脏点 */
+.amb__p[data-kind='dust'] {
+  mix-blend-mode: screen;
+}
+
+/* 浮沉而不是直线上升：终点超出起点，alternate 之后像空气里的漂移 */
+@keyframes amb-float {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: calc(var(--o) * 0.24);
+  }
+  46% {
+    transform: translate3d(var(--dx), var(--dy), 0) scale(1);
+    opacity: var(--o);
+  }
+  100% {
+    transform: translate3d(calc(var(--dx) * 1.8), calc(var(--dy) * 2.1), 0) scale(0.86);
+    opacity: calc(var(--o) * 0.16);
+  }
+}
+
+/* ── 叠在最上面的收边层 ─────────────────────────────── */
+
+.amb__grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/*
+ * 流动的柔光洗。
+ *
+ * 这是稳定态唯一能在"画面本身"上看出氛围的一层 —— 柜墙铺满画幅时，
+ * 背景渐变是看不见的，只有盖在上面的光能改变整体色温与明暗走向。
+ * soft-light 只做温和的明暗与色偏，不会糊掉贴纸和字。
+ * 周期给到 44s：慢到像窗外光线的移动，快一点就会变成"画面在闪"。
+ */
+.amb__wash {
+  position: absolute;
+  inset: -25%;
+  background:
+    /* 左上的暖光：主光源方向，给画面一个"下午"的时间感 */
+    radial-gradient(
+      52% 46% at 18% 10%,
+      rgba(255, 238, 196, 1) 0%,
+      rgba(255, 236, 190, 0.55) 34%,
+      rgba(255, 240, 200, 0) 72%
+    ),
+    /* 右下的薄荷冷调：压住暖光，避免整片发黄 */
+    radial-gradient(
+      56% 48% at 86% 90%,
+      rgba(158, 206, 192, 0.85) 0%,
+      rgba(170, 212, 198, 0) 74%
+    );
+  mix-blend-mode: soft-light;
+  animation: amb-wash 44s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes amb-wash {
+  from {
+    transform: translate3d(-2.5%, -1.5%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(3.5%, 2.5%, 0) scale(1.09);
+  }
+}
+
+/* 四周极轻的压暗：把视线收拢到柜体，又不会像加了黑框 */
+.amb__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    126% 100% at 50% 44%,
+    rgba(255, 255, 255, 0) 40%,
+    rgba(84, 112, 96, 0.055) 74%,
+    rgba(74, 100, 86, 0.11) 100%
+  );
+}
+
+/* 胶片颗粒：极低不透明度，只为消掉大面积平滑渐变的数码感 */
+.amb__grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+  opacity: 0.042;
+  mix-blend-mode: multiply;
+}
+
+/* 窄屏少给一些粒子：几十个 will-change + 混合模式的合成层在中低端手机上
+   会明显吃掉显存，而手机画幅小，视觉上也用不到这么多 */
+@media (max-width: 640px) {
+  .amb--far .amb__p:nth-child(n + 11),
+  .amb--near .amb__p:nth-child(n + 13) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amb__p {
+    animation: none;
+    opacity: var(--o);
+    transform: none;
+  }
+  .amb__wash {
+    animation: none;
+    transform: none;
+  }
+}

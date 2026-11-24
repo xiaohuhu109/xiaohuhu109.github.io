@@ -1,0 +1,37 @@
+{
+  "particles": 48,
+  "sample": [
+    {
+      "w": "3.14062px",
+      "op": "0.079",
+      "anim": "amb-float",
+      "tr": "matrix(0.944261, 0, 0, 0.944261, -37.4466, -43.7211)"
+    },
+    {
+      "w": "4.40625px",
+      "op": "0.046",
+      "anim": "amb-float",
+      "tr": "matrix(0.88358, 0, 0, 0.88358, 24.8462, -68.9745)"
+    },
+    {
+      "w": "3.40625px",
+      "op": "0.156",
+      "anim": "amb-float",
+      "tr": "matrix(0.982833, 0, 0, 0.982833, -2.13779, -66.2606)"
+    }
+  ],
+  "bgLayers": 5,
+  "farBlend": "multiply",
+  "nearBlend": "normal",
+  "canvasIdx": 1,
+  "farIdx": 0,
+  "nearIdx": 2,
+  "order": [
+    "amb amb--far",
+    "hero__canvas",
+    "amb amb--near",
+    "amb__grade",
+    "zoomc"
+  ]
+}
+ERRORS ["Attempted to synchronously unmount a root while React was already rendering. React cannot finish unmounting the root until the current render has completed, which may lead to a race condition.","Attempted to synchronously unmount a root while React was already rendering. React cannot finish unmounting the root until the current render has completed, which may lead to a race condition.","Attempted to synchronously unmount a root while React was already rendering. React cannot finish unmounting the root until the current render has completed, which may lead to a race condition.","Attempted to synchronously unmount a root while React was already rendering. React cannot finish unmounting the root until the current render has completed, which may lead to a race condition."]

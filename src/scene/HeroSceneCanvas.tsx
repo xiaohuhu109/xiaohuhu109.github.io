@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 import { NoToneMapping } from 'three'
 import { useSceneCapabilities } from '../store'
 import CameraRig from './CameraRig'
+import { AmbienceFar, AmbienceGrade, AmbienceNear } from './Ambience'
 import { APPROACH_KEYS } from './cameraPath'
 import LightsAndShadows from './LightsAndShadows'
 import LockerModel from './LockerModel'
@@ -71,6 +72,8 @@ export default function HeroSceneCanvas() {
 
   return (
     <div className="hero">
+      {/* 远景尘埃排在 canvas 之前：会被柜体挡住，形成"柜子后面有空气"的纵深 */}
+      <AmbienceFar />
       <Canvas
         className="hero__canvas"
         /*
@@ -159,6 +162,9 @@ export default function HeroSceneCanvas() {
         <WorldHotspots />
         <CameraReturn />
       </Canvas>
+      {/* 近景浮尘排在 canvas 之后：从柜体前面掠过，补上前后景深 */}
+      <AmbienceNear />
+      <AmbienceGrade />
       <ZoomControls />
       {debugGrid && <div className="hero__calib" aria-hidden />}
     </div>
