@@ -1,0 +1,10 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 本地验证临时产物
+_shot-*.png
+_shot_*.mjs
+_verify*.mjs
+_build.log
+_static_server.log
