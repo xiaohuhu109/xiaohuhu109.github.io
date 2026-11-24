@@ -1,10 +1,26 @@
 import { ABOUT } from '../../data/content'
+import { useProfile } from '../../editor/editorStore'
 import CloseButton from './CloseButton'
 import './overlay.css'
 import './about.css'
 
 /** ABOUT —— 从挂绳上垂下的个人信息工牌 */
 export default function AboutCard() {
+  /*
+   * 姓名 / 届别 / 专业 / 求职方向 / 到岗状态 / 邮箱 / 微信 都读 editorStore，
+   * 而不是直接读 content.ts 的常量 —— 这样在 ?edit=1 的工作台里
+   * 改一个字，工牌当场就变，不用重启也不用重新构建。
+   * store 的初值仍然来自 src/content/profile.json。
+   */
+  const p = useProfile()
+  const fields = [
+    { k: 'NAME / 姓名', v: p.姓名 },
+    { k: 'CLASS / 届别', v: p.届别 },
+    { k: 'MAJOR / 专业', v: p.专业 },
+    { k: 'TARGET / 求职方向', v: p.求职方向 },
+    { k: 'STATUS / 到岗状态', v: p.到岗状态 },
+    { k: 'CERT / 证书', v: 'CET-6 · 网络安全员' },
+  ]
   return (
     <div className="ov">
       <div className="idc">
@@ -55,7 +71,7 @@ export default function AboutCard() {
                 <span className="idc__rule" />
 
                 <dl className="idc__fields">
-                  {ABOUT.fields.map((f) => (
+                  {fields.map((f) => (
                     <div key={f.k} className="idc__field">
                       <dt>{f.k}</dt>
                       <dd>{f.v}</dd>
@@ -100,14 +116,14 @@ export default function AboutCard() {
             </svg>
             <div className="idc__contact">
               <span className="idc__ck">EMAIL</span>
-              <span className="idc__cv">{ABOUT.email}</span>
+              <span className="idc__cv">{p.邮箱}</span>
             </div>
             <div className="idc__contact idc__contact--mid">
               <span className="idc__ck">WECHAT</span>
-              <span className="idc__cv">{ABOUT.wechat}</span>
+              <span className="idc__cv">{p.微信号}</span>
             </div>
             <div className="idc__tag" aria-hidden>
-              <span className="idc__tagTop">{ABOUT.name}</span>
+              <span className="idc__tagTop">{p.姓名}</span>
               <span className="idc__tagBody">2027</span>
             </div>
           </div>

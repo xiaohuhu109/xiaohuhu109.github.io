@@ -14,6 +14,7 @@ import {
 } from 'three'
 import { useDecalAtlas } from './decalAtlas'
 import { type DecalSpec } from './decalSpecs'
+import { lockOrbit, unlockOrbit } from './orbitLock'
 
 /**
  * cutout 的裁切阈值。
@@ -111,9 +112,12 @@ function DecalLayer({
   name,
   mode,
   interactive = false,
+  selectedId = null,
   onTap,
   onHover,
   onPositionChange,
+  onMoveEnd,
+  onInteractStart,
   handleRef,
 }: {
   specs: readonly DecalSpec[]
@@ -124,6 +128,8 @@ function DecalLayer({
   mode: 'cutout' | 'blend'
   /** 当前是否允许交互（由状态机的能力表决定） */
   interactive?: boolean
+  /** 编辑模式下被选中的那张：一直保持"抬起"状态，看得见选了谁 */
+  selectedId?: string | null
   /** 位移没过阈值 = 点击 */
   onTap?: (id: string) => void
   /** 指针进出某张贴花 */
@@ -133,6 +139,19 @@ function DecalLayer({
     id: string,
     position: readonly [x: number, y: number, z: number],
   ) => void
+  /**
+   * 拖拽结束、且换算回「相对门面的百分比位置」之后回调。
+   * 编辑模式用它把新位置写回 stickers.json 对应的那一项 ——
+   * 场景只认百分比，所以必须在有 layout 的地方换算。
+   */
+  onMoveEnd?: (id: string, left: number, top: number) => void
+  /**
+   * 指针刚按到某张贴花上（还没判断是点还是拖）。
+   *
+   * 编辑模式用它做两件事：立刻选中这张（点下去就有反馈），
+   * 以及记下时刻，让同一次点击随后打到门板上的 click 让路。
+   */
+  onInteractStart?: (id: string) => void
   handleRef?: { current: DecalFieldHandle | null }
 }) {
   const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy())
@@ -204,10 +223,19 @@ function DecalLayer({
     [placed, atlas, width, height],
   )
 
+  /** 被选中的那张在 placed 里的下标，-1 表示没选 */
+  const selectedIndex = useMemo(
+    () => (selectedId ? placed.findIndex((s) => s.id === selectedId) : -1),
+    [placed, selectedId],
+  )
+
   useLayoutEffect(() => {
     state.current.lift = new Float32Array(layout.length)
     state.current.offsets = new Float32Array(layout.length * 2)
     state.current.hover = -1
+    // 布局变了（编辑模式里改参数）会走到这里。正在拖的话先把锁还回去，
+    // 否则相机可能被永久锁死，表现为「柜子转不动了」。
+    if (state.current.drag) unlockOrbit()
     state.current.drag = null
     state.current.dirty = true
   }, [layout])
@@ -293,6 +321,15 @@ function DecalLayer({
     const hit = localHit(e)
     if (!hit) return
     e.stopPropagation()
+    /*
+     * 上锁：这一下手势归贴纸，相机不要再同时转。
+     *
+     * 必须在 pointerdown 当场锁，不能等到指针移动 —
+     * CameraRig 的 onMove 一收到第一帧 pointermove 就开始累加摆角，
+     * 那时候再锁，画面已经转了一小段，表现为「拖贴纸柜子也跟着晃」。
+     */
+    lockOrbit()
+    onInteractStart?.(placed[i].id)
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
     const off = state.current.offsets
     state.current.drag = {
@@ -340,6 +377,8 @@ function DecalLayer({
     const d = state.current.drag
     if (!d || d.pointerId !== e.pointerId) return
     state.current.drag = null
+    // 与 onDown 里的 lockOrbit 严格配对：取消也要还回去
+    unlockOrbit()
     if (cancelled) {
       // pointercancel 只取消拖拽：位置回到按下时的样子，且**不触发点击**
       const off = state.current.offsets
@@ -355,7 +394,25 @@ function DecalLayer({
       invalidate()
       return
     }
-    if (!d.moved) onTap?.(placed[d.index].id)
+    const spec = placed[d.index]
+    if (!d.moved) {
+      onTap?.(spec.id)
+      return
+    }
+    /*
+     * 拖完了：把实例的局部偏移换算回「相对承载面的百分比」。
+     *
+     * 场景认的是 left/top 百分比（见 decalSpecs），而拖拽动的是世界单位下的
+     * 局部偏移，两者之间只隔这层 layout —— 换算只能在这里做，
+     * 别的地方既没有 l.w/l.h 也不知道承载面多大。
+     */
+    const l = layout[d.index]
+    const off = state.current.offsets
+    onMoveEnd?.(
+      spec.id,
+      (l.x + off[d.index * 2] + width / 2) / width - l.w / (2 * width),
+      (height / 2 - (l.y + off[d.index * 2 + 1]) - l.h / 2) / height,
+    )
   }
 
   const onOver = (e: ThreeEvent<PointerEvent>) => {
@@ -382,7 +439,9 @@ function DecalLayer({
   useFrame((_, dt) => {
     const st = state.current
     const lift = st.lift
-    const want = st.drag ? st.drag.index : st.hover
+    // 拖拽 > 指针悬停 > 编辑模式的选中态。
+    // 选中态排最后：一旦鼠标指到别的贴纸，高亮就跟到鼠标那边，不打架。
+    const want = st.drag ? st.drag.index : st.hover >= 0 ? st.hover : selectedIndex
     let busy = false
     const k = Math.min(1, dt * 9)
     for (let i = 0; i < lift.length; i += 1) {
@@ -430,12 +489,15 @@ export default function DecalField(props: {
   height: number
   name: string
   interactive?: boolean
+  selectedId?: string | null
   onTap?: (id: string) => void
   onHover?: (id: string | null, on: boolean) => void
   onPositionChange?: (
     id: string,
     position: readonly [x: number, y: number, z: number],
   ) => void
+  onMoveEnd?: (id: string, left: number, top: number) => void
+  onInteractStart?: (id: string) => void
   handleRef?: { current: DecalFieldHandle | null }
 }) {
   return (

@@ -4,8 +4,18 @@ import Reveal from './components/Reveal'
 import Nav from './components/Nav'
 import OverlayHost from './components/overlays/OverlayHost'
 import { StaticFallback, useCapabilities } from './components/fallback'
+import { EDIT_MODE } from './editor/editorStore'
 import ExperienceOrchestrator from './experience/ExperienceOrchestrator'
 import { useStore } from './store'
+
+/**
+ * 可视化工作台（?edit=1）。
+ *
+ * 单独成 chunk：访客的构建产物里**不会**加载它，
+ * 只有网址带 ?edit=1 时才 import。所以线上包里既没有面板代码，
+ * 也没有任何入口能把它叫出来。
+ */
+const EditorPanel = lazy(() => import('./editor/EditorPanel'))
 
 /**
  * three + R3F 有 240KB gzip，独立成 chunk，绝不进主包。
@@ -66,6 +76,11 @@ export default function App() {
           onSelect={(id) => openOverlay(id)}
         />
         <OverlayHost />
+        {EDIT_MODE && (
+          <Suspense fallback={null}>
+            <EditorPanel />
+          </Suspense>
+        )}
       </div>
     )
   }
@@ -91,6 +106,12 @@ export default function App() {
           开发期直达 ?v= 仍然走兼容层，那种场合本来就该跳过开场。 */}
       {phase === 'loading' && <Loader onReady={() => send({ type: 'ASSETS_READY' })} />}
       {phase === 'reveal' && <Reveal onDone={() => send({ type: 'REVEAL_DONE' })} />}
+
+      {EDIT_MODE && (
+        <Suspense fallback={null}>
+          <EditorPanel />
+        </Suspense>
+      )}
     </div>
   )
 }

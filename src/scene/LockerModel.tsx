@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { BackSide, DoubleSide, type BufferGeometry, type Group } from 'three'
+import {
+  glowProps,
+  useEditMode,
+  useEditorStore,
+  usePalette,
+  useSelect,
+  useSelection,
+} from '../editor/editorStore'
+import type { PartKey } from '../editor/editorStore'
 import { introTime } from '../experience/experienceClock'
 import { doorAngleAt } from './doorMotion'
 import { mergeBoxes, roundedBox, type BoxSpec } from './geometry'
@@ -37,7 +46,7 @@ import {
   VENT_TOP_F,
   VENT_W,
 } from './lockerSpec'
-import { MATTE, METAL, PAINT, PALETTE } from './materials'
+import { MATTE, METAL, PAINT } from './materials'
 import { BACK_Z, BAY_COUNT, FRONT_Z, LOCKER_D, LOCKER_H, LOCKER_W, OPEN_BAY } from './sceneConfig'
 
 /** 卸载时释放合并出来的几何，避免 GPU 内存泄漏 */
@@ -45,6 +54,38 @@ function useDisposable<T extends BufferGeometry>(make: () => T): T {
   const geo = useMemo(() => make(), [make])
   useEffect(() => () => geo.dispose(), [geo])
   return geo
+}
+
+/**
+ * 柜体部件在编辑模式下的可点选能力。
+ *
+ * 只在 ?edit=1 时生效：点某一块就把 `selection` 设成它，
+ * 面板据此定位到对应的颜色行，材质自己加一点自发光做高亮。
+ * 非编辑模式下返回 undefined，指针事件完全不挂 —— 不影响原本的点击开门。
+ */
+function usePartPick(): (key: PartKey) => {
+  onClick?: (e: ThreeEvent<MouseEvent>) => void
+} {
+  const edit = useEditMode()
+  const select = useSelect()
+  return (key) =>
+    edit
+      ? {
+          onClick: (e) => {
+            /*
+             * 这一击刚被贴纸接过就别再抢回选择。
+             *
+             * 点贴纸时事件顺序是 pointerup（贴纸 tap，选中贴纸）→ click
+             * （射线继续打到贴纸背后的门板）。两个事件彼此独立，
+             * R3F 的 stopPropagation 拦不住 click，所以用时间闸门判断：
+             * 400ms 内有一次贴纸选中，就把这一下门板 click 让过去。
+             */
+            if (performance.now() - useEditorStore.getState().stickerTapAt < 400) return
+            e.stopPropagation()
+            select({ kind: 'part', key })
+          },
+        }
+      : {}
 }
 
 /**
@@ -56,6 +97,10 @@ function useDisposable<T extends BufferGeometry>(make: () => T): T {
  *
  * 节点命名遵循固定结构，动画与热点只按名字找节点：
  *   Locker_Root / Locker_Carcass / Door_0N_Hinge / Door_0N / Shelf_02
+ *
+ * 颜色全部来自 editorStore 的 palette（初值取自 content/theme.json），
+ * 所以 ?edit=1 的工作台里改色是实时生效的 —— 材质是 React 属性，
+ * 状态一变就地重渲染，不需要重建几何。
  *
  * draw call 预算：柜壳 3 + 柜腔 2 + 隔板 1 + 四扇门 4×4 = 22，
  * 加上落地阴影一共 23，低于 35 的预算上限。
@@ -131,19 +176,28 @@ function Carcass() {
   const plinth = useDisposable(() =>
     roundedBox({ size: [LOCKER_W, PLINTH_H, LOCKER_D], at: [0, PLINTH_H / 2, 0], radius: 0.012 }),
   )
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
   return (
     <group name="Locker_Carcass">
-      <mesh name="Carcass_Shell" geometry={shell} castShadow receiveShadow>
-        <meshStandardMaterial color={PALETTE.frame} {...PAINT} />
+      <mesh
+        name="Carcass_Shell"
+        geometry={shell}
+        castShadow
+        receiveShadow
+        {...pick('frame')}
+      >
+        <meshStandardMaterial color={pal.frame} {...PAINT} {...glowProps(sel, 'frame')} />
       </mesh>
       {/* 顶盖与底座不投影：柜壳已经给出落地阴影的轮廓，
           再让顶盖投一次只会在柜腔里切出一条硬边（实测落在 y=2.42，
           正是柜口上沿沿主光方向投下来的边），参考里柜腔是柔和的整体遮蔽 */}
-      <mesh name="Carcass_Cap" geometry={cap} receiveShadow>
-        <meshStandardMaterial color={PALETTE.cap} {...PAINT} />
+      <mesh name="Carcass_Cap" geometry={cap} receiveShadow {...pick('cap')}>
+        <meshStandardMaterial color={pal.cap} {...PAINT} {...glowProps(sel, 'cap')} />
       </mesh>
-      <mesh name="Carcass_Plinth" geometry={plinth} receiveShadow>
-        <meshStandardMaterial color={PALETTE.plinth} {...PAINT} />
+      <mesh name="Carcass_Plinth" geometry={plinth} receiveShadow {...pick('plinth')}>
+        <meshStandardMaterial color={pal.plinth} {...PAINT} {...glowProps(sel, 'plinth')} />
       </mesh>
     </group>
   )
@@ -175,14 +229,26 @@ function Cavities() {
       })),
     ),
   )
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
   return (
     <group name="Locker_Cavities">
-      <mesh name="Cavity_Liner" geometry={liner} receiveShadow>
-        <meshStandardMaterial color={PALETTE.cavity} side={BackSide} {...MATTE} />
+      <mesh name="Cavity_Liner" geometry={liner} receiveShadow {...pick('cavity')}>
+        <meshStandardMaterial
+          color={pal.cavity}
+          side={BackSide}
+          {...MATTE}
+          {...glowProps(sel, 'cavity')}
+        />
       </mesh>
       {/* 后壁亮一档，避免整腔糊成一块死蓝 */}
-      <mesh name="Cavity_Back" geometry={back} receiveShadow>
-        <meshStandardMaterial color={PALETTE.cavityBack} {...MATTE} />
+      <mesh name="Cavity_Back" geometry={back} receiveShadow {...pick('cavityBack')}>
+        <meshStandardMaterial
+          color={pal.cavityBack}
+          {...MATTE}
+          {...glowProps(sel, 'cavityBack')}
+        />
       </mesh>
     </group>
   )
@@ -200,10 +266,13 @@ function Shelves() {
       ),
     ),
   )
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
   // 隔板不投影，理由同顶盖：它在柜腔里投出的硬边会横切书脊和文件盒
   return (
-    <mesh name="Shelf_02" geometry={geo} receiveShadow>
-      <meshStandardMaterial color={PALETTE.shelf} {...PAINT} />
+    <mesh name="Shelf_02" geometry={geo} receiveShadow {...pick('shelf')}>
+      <meshStandardMaterial color={pal.shelf} {...PAINT} {...glowProps(sel, 'shelf')} />
     </mesh>
   )
 }
@@ -298,19 +367,46 @@ function ClosedDoors({ faces }: { faces?: Partial<Record<number, ReactNode>> }) 
   const grip = useDisposable(
     useCallback(() => mergeBoxes(idx.map((i) => handleGripSpec(...closedDoorCenter(i)))), [idx]),
   )
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
   return (
     <group name="Doors_Closed">
-      <mesh name="Doors_Closed_Body" geometry={body} castShadow receiveShadow>
-        <meshStandardMaterial color={PALETTE.door} {...PAINT} />
+      <mesh
+        name="Doors_Closed_Body"
+        geometry={body}
+        castShadow
+        receiveShadow
+        {...pick('door')}
+      >
+        <meshStandardMaterial color={pal.door} {...PAINT} {...glowProps(sel, 'door')} />
       </mesh>
-      <mesh name="Doors_Closed_VentBacking" geometry={backing} receiveShadow>
-        <meshStandardMaterial color={PALETTE.ventBack} {...MATTE} />
+      <mesh name="Doors_Closed_VentBacking" geometry={backing} receiveShadow {...pick('ventBack')}>
+        <meshStandardMaterial color={pal.ventBack} {...MATTE} {...glowProps(sel, 'ventBack')} />
       </mesh>
-      <mesh name="Doors_Closed_HandlePlate" geometry={plate} receiveShadow>
-        <meshStandardMaterial color={PALETTE.handlePlate} {...METAL} />
+      <mesh
+        name="Doors_Closed_HandlePlate"
+        geometry={plate}
+        receiveShadow
+        {...pick('handlePlate')}
+      >
+        <meshStandardMaterial
+          color={pal.handlePlate}
+          {...METAL}
+          {...glowProps(sel, 'handlePlate')}
+        />
       </mesh>
-      <mesh name="Doors_Closed_HandleGrip" geometry={grip} receiveShadow>
-        <meshStandardMaterial color={PALETTE.handleGrip} {...METAL} />
+      <mesh
+        name="Doors_Closed_HandleGrip"
+        geometry={grip}
+        receiveShadow
+        {...pick('handleGrip')}
+      >
+        <meshStandardMaterial
+          color={pal.handleGrip}
+          {...METAL}
+          {...glowProps(sel, 'handleGrip')}
+        />
       </mesh>
       {idx.map((i) =>
         faces?.[i] ? (
@@ -348,6 +444,9 @@ function DoorAssembly({
   const body = useDisposable(useCallback(() => mergeBoxes(doorBodySpecs()), []))
   const backing = useDisposable(useCallback(() => mergeBoxes(ventBackingSpecs()), []))
   const hinge = useRef<Group>(null)
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
 
   useFrame(() => {
     if (!driven || !hinge.current) return
@@ -363,11 +462,22 @@ function DoorAssembly({
       rotation={[0, angle ?? 0, 0]}
     >
       <group name={`Door_0${index + 1}`} position={[-DOOR_W / 2, DOOR_CY, 0]}>
-        <mesh name={`Door_0${index + 1}_Body`} geometry={body} castShadow receiveShadow>
-          <meshStandardMaterial color={PALETTE.door} {...PAINT} />
+        <mesh
+          name={`Door_0${index + 1}_Body`}
+          geometry={body}
+          castShadow
+          receiveShadow
+          {...pick('door')}
+        >
+          <meshStandardMaterial color={pal.door} {...PAINT} {...glowProps(sel, 'door')} />
         </mesh>
-        <mesh name={`Door_0${index + 1}_VentBacking`} geometry={backing} receiveShadow>
-          <meshStandardMaterial color={PALETTE.ventBack} {...MATTE} />
+        <mesh
+          name={`Door_0${index + 1}_VentBacking`}
+          geometry={backing}
+          receiveShadow
+          {...pick('ventBack')}
+        >
+          <meshStandardMaterial color={pal.ventBack} {...MATTE} {...glowProps(sel, 'ventBack')} />
         </mesh>
         <Handle />
 
@@ -377,9 +487,15 @@ function DoorAssembly({
           position={[0, 0, -DOOR_T / 2 - 0.0015]}
           rotation={[0, Math.PI, 0]}
           receiveShadow
+          {...pick('doorInner')}
         >
           <planeGeometry args={[DOOR_W - 0.024, DOOR_H - 0.024]} />
-          <meshStandardMaterial color={PALETTE.doorInner} side={DoubleSide} {...PAINT} />
+          <meshStandardMaterial
+            color={pal.doorInner}
+            side={DoubleSide}
+            {...PAINT}
+            {...glowProps(sel, 'doorInner')}
+          />
         </mesh>
 
         {face && (
@@ -408,13 +524,24 @@ function DoorAssembly({
 function Handle() {
   const plate = useDisposable(useCallback(() => roundedBox(handlePlateSpec()), []))
   const grip = useDisposable(useCallback(() => roundedBox(handleGripSpec()), []))
+  const pal = usePalette()
+  const sel = useSelection()
+  const pick = usePartPick()
   return (
     <group name="Door_Handle">
-      <mesh geometry={plate} receiveShadow>
-        <meshStandardMaterial color={PALETTE.handlePlate} {...METAL} />
+      <mesh geometry={plate} receiveShadow {...pick('handlePlate')}>
+        <meshStandardMaterial
+          color={pal.handlePlate}
+          {...METAL}
+          {...glowProps(sel, 'handlePlate')}
+        />
       </mesh>
-      <mesh geometry={grip} receiveShadow>
-        <meshStandardMaterial color={PALETTE.handleGrip} {...METAL} />
+      <mesh geometry={grip} receiveShadow {...pick('handleGrip')}>
+        <meshStandardMaterial
+          color={pal.handleGrip}
+          {...METAL}
+          {...glowProps(sel, 'handleGrip')}
+        />
       </mesh>
     </group>
   )

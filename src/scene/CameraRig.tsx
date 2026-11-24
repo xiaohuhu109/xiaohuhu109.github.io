@@ -123,8 +123,8 @@ export default function CameraRig({ pose }: { pose?: CameraPose }) {
       if (g) return
       // 只响应主键：右键 / 中键留给浏览器的原生菜单与手势
       if (e.pointerType === 'mouse' && e.button !== 0) return
-      // 顶栏、缩放键、浮层：这些地方的手势归控件自己
-      if (e.target instanceof Element && e.target.closest('.nav, .zoomc, .ovh')) return
+      // 顶栏、缩放键、浮层、工作台面板：这些地方的手势归控件自己
+      if (e.target instanceof Element && e.target.closest('.nav, .zoomc, .ovh, .studio')) return
       /*
        * 只在稳定态接管。
        *

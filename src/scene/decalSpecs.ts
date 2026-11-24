@@ -52,28 +52,39 @@ export const DOOR1_DECALS: readonly DecalSpec[] = []
 export const DOOR4_DECALS: readonly DecalSpec[] = []
 
 /**
+ * 把 stickers.json 的条目转成场景层的 DecalSpec。
+ *
+ * 工作台改完贴纸之后会用它把 store 里的新数组转一遍 —— 两边必须是同一个
+ * 转换函数，否则「面板里看到的位置」和「场景里摆的位置」会对不上。
+ * `on: false` 的条目在这里被过滤掉，所以隐藏一张只需要改一个布尔值。
+ */
+export function toDecalSpecs(list: readonly StickerEntry[]): DecalSpec[] {
+  return list
+    .filter((s) => s.on !== false)
+    .map((s) => ({
+      id: s.id,
+      url: s.url,
+      left: s.left,
+      top: s.top,
+      width: s.width,
+      rot: s.rot,
+      draggable: true,
+    }))
+}
+
+/**
  * 第 2 扇门的内侧 —— 翻开后正对观众的那一面，贴纸最密的地方。
  *
- * 条目来自 src/content/stickers.json。`on: false` 的条目会被过滤掉，
- * 所以隐藏一张贴纸只是改那个 JSON 的一个布尔值。
+ * 条目来自 src/content/stickers.json。运行时用的是 editorStore 里那份
+ * （工作台可实时改），这里的常量是构建期默认值，同时喂给图集打包脚本。
  *
  * ABOUT 的入口是工牌，它不在这张表里：贴花是零厚度的平面，工牌挂在
  * 实体挂钩上、还要被钩尖穿过吊环，做成实体才成立。现在它是 PhysicalProps
  * 的 IdCardModel，由 Props.tsx 按 ID_CARD_AT 装到门上。
  */
-export const DOOR2_INNER_DECALS: readonly DecalSpec[] = (
-  (stickerConfig as { stickers: StickerEntry[] }).stickers
+export const DOOR2_INNER_DECALS: readonly DecalSpec[] = toDecalSpecs(
+  (stickerConfig as { stickers: StickerEntry[] }).stickers,
 )
-  .filter((s) => s.on !== false)
-  .map((s) => ({
-    id: s.id,
-    url: s.url,
-    left: s.left,
-    top: s.top,
-    width: s.width,
-    rot: s.rot,
-    draggable: true,
-  }))
 
 /* ============================================================================
  * 工牌与它的挂钩

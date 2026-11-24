@@ -8,3 +8,5 @@ _shot_*.mjs
 _verify*.mjs
 _build.log
 _static_server.log
+_dev.log
+_probe*.mjs

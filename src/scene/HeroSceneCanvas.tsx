@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber'
-import { Suspense } from 'react'
+import { Suspense, useMemo } from 'react'
 import { NoToneMapping } from 'three'
+import { useEditorStore, useEditMode, useSelect, useSelection, useStickers } from '../editor/editorStore'
 import { useSceneCapabilities } from '../store'
 import CameraRig from './CameraRig'
 import { AmbienceFar, AmbienceGrade, AmbienceNear } from './Ambience'
@@ -11,9 +12,9 @@ import PerformanceGovernor from './PerformanceGovernor'
 import DecalField from './DecalField'
 import {
   DOOR1_DECALS,
-  DOOR2_INNER_DECALS,
   DOOR4_DECALS,
   ID_CARD_HOOK_AT,
+  toDecalSpecs,
 } from './decalSpecs'
 import { CameraReturn, DoorHotspots, WorldHotspots } from './Hotspots'
 import { DOOR_H, DOOR_W } from './lockerSpec'
@@ -26,7 +27,7 @@ import {
   FrontProps,
 } from './Props'
 import { CAMERA_FAR, CAMERA_FOV, CAMERA_NEAR } from './sceneConfig'
-import { THEME } from './materials'
+import { THEMES } from './themes'
 import ZoomControls, { ZoomInput } from './ZoomControls'
 import './hero.css'
 
@@ -38,6 +39,16 @@ import './hero.css'
  * 同一条动作总线 —— 正是原先这个组件手工维护 ABOUT_LOCAL 在做的事。
  */
 function DoorTwoInnerContent({ interactive }: { interactive: boolean }) {
+  const stickers = useStickers()
+  const editMode = useEditMode()
+  const selection = useSelection()
+  const select = useSelect()
+  const moveSticker = useEditorStore((s) => s.moveSticker)
+
+  // 贴纸清单是可编辑状态：工作台里改了 left/top/width/on，这里就地重算
+  const specs = useMemo(() => toDecalSpecs(stickers), [stickers])
+  const selectedId = selection?.kind === 'sticker' ? selection.id : null
+
   return (
     <group name="Door_02_InteractiveContent">
       {/* 工牌挂在这枚门贴挂钩上（参考如此）。钩子是门上的五金件，
@@ -48,10 +59,15 @@ function DoorTwoInnerContent({ interactive }: { interactive: boolean }) {
       <Suspense fallback={null}>
         <DecalField
           name="Decals_Door02_Inner"
-          specs={DOOR2_INNER_DECALS}
+          specs={specs}
           width={DOOR_W}
           height={DOOR_H}
-          interactive={interactive}
+          // 工作台里贴纸要能点选、能拖，所以编辑模式一律开放交互
+          interactive={interactive || editMode}
+          selectedId={selectedId}
+          onInteractStart={editMode ? (id) => select({ kind: 'sticker', id }) : undefined}
+          onTap={editMode ? (id) => select({ kind: 'sticker', id }) : undefined}
+          onMoveEnd={editMode ? (id, left, top) => moveSticker(id, left, top) : undefined}
         />
       </Suspense>
       <DoorTwoMountedProps />
@@ -68,12 +84,14 @@ function DoorTwoInnerContent({ interactive }: { interactive: boolean }) {
 export default function HeroSceneCanvas() {
   const caps = useSceneCapabilities()
   const query = new URLSearchParams(location.search)
+  // 背景柔光跟着当前主色走：工作台里换预设，背景一起变
+  const themeId = useEditorStore((s) => s.draft.themeId)
+  const room = (THEMES[themeId] ?? THEMES.mint).room
 
   const debugGrid = import.meta.env.DEV && query.get('grid') === '1'
 
   return (
-    // 背景柔光跟着柜体主色走：换主题时不用改 CSS，由 THEME.room 覆盖
-    <div className="hero" style={{ background: THEME.room }}>
+    <div className="hero" style={{ background: room }}>
       {/* 远景尘埃排在 canvas 之前：会被柜体挡住，形成"柜子后面有空气"的纵深 */}
       <AmbienceFar />
       <Canvas

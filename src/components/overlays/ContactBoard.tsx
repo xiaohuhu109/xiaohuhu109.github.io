@@ -1,5 +1,6 @@
-import { useReducer, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
 import { NOTE_COLORS, SEED_NOTES } from '../../data/content'
+import { useProfile } from '../../editor/editorStore'
 import CloseButton from './CloseButton'
 import ContactTypewriter from './ContactTypewriter'
 import './overlay.css'
@@ -34,6 +35,8 @@ type Action =
   | { type: 'settle'; id: string }
   | { type: 'move'; id: string; x: number; y: number }
   | { type: 'remove'; id: string }
+  /** 联系方式变了（工作台里改了邮箱/微信）：换掉那几张初始便签 */
+  | { type: 'reseed'; notes: Note[] }
 
 /* 软木板上不压住打字机的落点 */
 const SPOTS = [
@@ -123,6 +126,10 @@ function reduce(state: Board, action: Action): Board {
         status: `便签 ${String(gone.no).padStart(3, '0')} 已取下。`,
       }
     }
+
+    case 'reseed':
+      // 只换初始那几张，用户自己钉上去的不动
+      return { ...state, notes: [...action.notes, ...state.notes.filter((n) => n.own)] }
   }
 }
 
@@ -131,6 +138,61 @@ export default function ContactBoard() {
   const [board, dispatch] = useReducer(reduce, initial)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const corkRef = useRef<HTMLDivElement>(null)
+
+  /*
+   * 四张初始便签的文字跟着 profile 走，而不是写死。
+   * 这样在工作台（?edit=1）里把微信号填上，这张黄便签当场就变 ——
+   * 不然「改一处、三处生效」这个承诺就有一处是假的。
+   */
+  const p = useProfile()
+  const seed = useMemo<Note[]>(
+    () => [
+      {
+        id: 's1',
+        no: 0,
+        own: false,
+        text: `邮箱\n${p.邮箱 || '待填写'}`,
+        color: '#cfe0c3',
+        x: 12,
+        y: 38,
+        rot: -3,
+      },
+      {
+        id: 's2',
+        no: 0,
+        own: false,
+        text: `微信\n${p.微信号 || '待填写'}`,
+        color: '#f0e6a8',
+        x: 66,
+        y: 10,
+        rot: 3,
+      },
+      {
+        id: 's3',
+        no: 0,
+        own: false,
+        text: `简历 PDF\n${p.简历文件 ? '已就位' : '待上传'}`,
+        color: '#e8b7b7',
+        x: 74,
+        y: 34,
+        rot: -2,
+      },
+      {
+        id: 's4',
+        no: 0,
+        own: false,
+        text: `GitHub\n${p.GitHub ? '已就位' : '待填写'}`,
+        color: '#a9c9dd',
+        x: 8,
+        y: 12,
+        rot: -4,
+      },
+    ],
+    [p],
+  )
+  useEffect(() => {
+    dispatch({ type: 'reseed', notes: seed })
+  }, [seed])
 
   const pin = () => {
     if (!board.draft.trim()) {
