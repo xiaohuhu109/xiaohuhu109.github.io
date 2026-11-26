@@ -63,9 +63,12 @@ function readEntries(): Map<string, AtlasEntry> {
 }
 
 function loadAtlas(): Promise<DecalAtlas> {
+  /* 带 ?v=版本号：图集重打后文件名不变，不加这个浏览器可能继续用旧的缓存位图，
+     表现为「重打了图集但门上还是旧贴纸」。version 由 pack-decals 按产物内容算。 */
+  const url = `${atlasData.url}?v=${atlasData.version}`
   return new Promise((resolve, reject) => {
     new TextureLoader().load(
-      atlasData.url,
+      url,
       (texture) => {
         texture.colorSpace = SRGBColorSpace
         texture.generateMipmaps = true

@@ -10,6 +10,8 @@ _build.log
 _static_server.log
 _dev.log
 _probe*.mjs
+_check_*.mjs
+_check_*.png
 _pack_custom.mjs
 _pack_run.log
 _cutout_*.mjs

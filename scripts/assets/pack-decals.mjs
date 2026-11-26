@@ -80,7 +80,7 @@ const JSON_OUT = 'scripts/assets/decal-atlas.json'
  * `maxW` 是这块在图集里的最大宽度（设备像素），推算见文件头；
  * 源图比它小就保持原样。
  */
-const MEMBERS = [
+const CORE_MEMBERS = [
   // ── 门 2 内侧：自动推近的终点，分辨率要求最高 ──
   { url: '/assets/obj/idcard2.webp', maxW: 481, why: '近景 275px × 1.75' },
   { url: '/assets/obj/tapes.webp', maxW: 304, why: '门宽 0.26' },
@@ -123,6 +123,26 @@ const MEMBERS = [
 
 /** texture-report.mjs 判定必须走混合的块；其余全部 cutout */
 const BLEND_URLS = new Set(['/assets/obj/tapes.webp'])
+
+/* ── 工作台上传的素材 ──────────────────────────────────────
+ * 工作台（?edit=1）里「选一张图上传」时，dev 中间件把图写进
+ * public/assets/obj2/up-*.webp 并登记到 scripts/assets/uploads.json。
+ * 这里把它们并进图集成员表，于是「上传 → 刷新」就能贴，不用回来改代码。
+ * 清单不存在就当作没有上传过。 */
+function readUploads() {
+  try {
+    const list = JSON.parse(readFileSync(join(ROOT, 'scripts/assets/uploads.json'), 'utf8'))
+    if (!Array.isArray(list)) return []
+    return list
+      .filter((u) => typeof u?.url === 'string' && u.url.startsWith('/assets/'))
+      .map((u) => ({ url: u.url, maxW: Number(u.maxW) || 420, why: `工作台上传·${u.label ?? ''}` }))
+  } catch {
+    return []
+  }
+}
+
+const UPLOADS = readUploads()
+const MEMBERS = [...CORE_MEMBERS, ...UPLOADS]
 
 /**
  * 与场景层对账：**哪些贴花存在**由 src/scene/decalSpecs.ts 说了算，

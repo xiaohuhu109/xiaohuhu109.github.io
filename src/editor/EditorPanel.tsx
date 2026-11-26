@@ -170,6 +170,58 @@ export default function EditorPanel() {
   const [versionName, setVersionName] = useState('')
   const profile = useProfile()
 
+  /*
+   * 上传抠图。
+   *
+   * 接口只存在于 dev server（scripts/studio-upload-plugin.ts），
+   * 生产构建里 import.meta.env.DEV 为 false，连请求都不会发。
+   */
+  const uploadable = import.meta.env.DEV
+  const [uploads, setUploads] = useState<{ url: string; label: string }[]>([])
+  const [uploading, setUploading] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!uploadable) return
+    let alive = true
+    fetch('/__studio/uploads')
+      .then((r) => (r.ok ? r.json() : { uploads: [] }))
+      .then((d: { uploads?: { url: string; label: string }[] }) => {
+        if (alive) setUploads(d.uploads ?? [])
+      })
+      .catch(() => {
+        /* 接口不在就当没有上传过，不打扰用户 */
+      })
+    return () => {
+      alive = false
+    }
+  }, [uploadable])
+
+  const uploadOne = async (file: File) => {
+    setUploading('正在抠图…')
+    try {
+      const data = await new Promise<string>((resolve, reject) => {
+        const fr = new FileReader()
+        fr.onload = () => resolve(String(fr.result))
+        fr.onerror = () => reject(new Error('这个文件读不出来'))
+        fr.readAsDataURL(file)
+      })
+      setUploading('抠图 + 重打图集（约 5–20 秒）…')
+      const res = await fetch('/__studio/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: file.name, data }),
+      })
+      const out = (await res.json()) as { ok?: boolean; label?: string; error?: string }
+      if (!res.ok || !out.ok) throw new Error(out.error ?? '上传失败')
+      setUploading(`已加入「${out.label ?? ''}」，正在刷新…`)
+      // 图集变了，整页重载才能拿到新的 UV 表；草稿在 localStorage 里不会丢
+      window.setTimeout(() => location.reload(), 900)
+    } catch (e) {
+      setUploading(null)
+      alert(e instanceof Error ? e.message : '上传失败')
+    }
+  }
+
   const usingKit = draft.stickers.some((s) => s.id.startsWith('kit-'))
 
   // 在场景里点了什么，就把面板切到对应的页签。
@@ -325,26 +377,34 @@ export default function EditorPanel() {
         {tab === 'sticker' && (
           <>
             <p className="studio__hint">
-              从素材库点一张，再点柜门想贴的位置；贴上后可直接拖动、用下面的滑杆微调。
+              从素材库点一张，再点柜门想贴的位置。贴上后直接用手拖位置，
+              大小和角度用上面的滑杆调。
             </p>
 
             {/* 选中贴纸的微调置顶：不用滚到列表底下 */}
             {selectedSticker && (
               <div className="studio__detail studio__detail--top">
                 <b className="studio__detailTitle">{selectedSticker.note ?? selectedSticker.id}</b>
+                <p className="studio__hint studio__hint--tight">
+                  位置直接用手拖这张贴纸；这里只调大小和角度。
+                </p>
 
                 {(
+                  /* 位置不设滑杆：拖拽比滑杆快得多，留着只会占地方。
+                     「大小」就是原来的宽度 —— 贴片高度按素材比例一起变，等比缩放。 */
                   [
-                    ['left', '左右位置', 0, 1, 0.005],
-                    ['top', '上下位置', 0, 1, 0.005],
-                    ['width', '宽度', 0.05, 0.6, 0.005],
+                    ['width', '大小', 0.04, 0.7, 0.005],
                     ['rot', '旋转角度', -30, 30, 1],
                   ] as [keyof Sticker, string, number, number, number][]
                 ).map(([key, label, min, max, step]) => (
                   <label key={key} className="studio__range">
                     <span>
                       {label}
-                      <em>{Number(selectedSticker[key] ?? 0).toFixed(key === 'rot' ? 0 : 3)}</em>
+                      <em>
+                        {key === 'rot'
+                          ? `${Math.round(Number(selectedSticker[key] ?? 0))}°`
+                          : `${Math.round(Number(selectedSticker[key] ?? 0) * 100)}%`}
+                      </em>
                     </span>
                     <input
                       type="range"
@@ -364,12 +424,21 @@ export default function EditorPanel() {
                 <label className="studio__select">
                   <span>换成哪张贴纸</span>
                   <select
-                    value={[...KIT_MATERIALS, ...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
+                    value={[...KIT_MATERIALS, ...NEW_MATERIALS, ...OLD_MATERIALS, ...uploads].find((m) => m.url === selectedSticker.url)?.url ?? ''}
                     onChange={(e) =>
                       patchSticker(selectedSticker.id, { url: e.target.value })
                     }
                   >
                     <option value="">（自定义素材）</option>
+                    {uploads.length > 0 && (
+                      <optgroup label="我的素材">
+                        {uploads.map((m) => (
+                          <option key={m.url} value={m.url}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                     <optgroup label="整套剪贴">
                       {KIT_MATERIALS.map((m) => (
                         <option key={m.url} value={m.url}>
@@ -482,6 +551,56 @@ export default function EditorPanel() {
                     <span className="studio__matLabel">{m.label}</span>
                   </button>
                 ))}
+              </div>
+              {/* 我的素材：上传即抠图入库 —— 图会写进 public/assets/obj2 并重打图集，
+                  所以它跟着工程走、能反复用，不是只活在这一会儿的草稿 */}
+              <div className="studio__upload">
+                <div className="studio__libTitle">我的素材 · 上传自动抠图</div>
+                {uploadable ? (
+                  <>
+                    <p className="studio__hint studio__hint--tight">
+                      白底 / 纯色底的图片会自动抠成透明贴纸；自己抠好的透明 PNG 直接导入也一样，
+                      宽高比和大小都会被保留。
+                    </p>
+                    <label className="studio__drop" data-busy={uploading ? '' : undefined}>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={!!uploading}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          // 清空 value：同一张图改完再传也能触发 change
+                          e.target.value = ''
+                          if (f) void uploadOne(f)
+                        }}
+                      />
+                      <span>{uploading ?? '＋ 选一张图片导入'}</span>
+                    </label>
+                  </>
+                ) : (
+                  <p className="studio__note">上传功能只在本地开发服务器里可用。</p>
+                )}
+                {uploads.length > 0 && (
+                  <div className="studio__libGrid">
+                    {uploads.map((m) => (
+                      <button
+                        key={m.url}
+                        type="button"
+                        className="studio__mat"
+                        data-on={pending?.url === m.url ? '' : undefined}
+                        onClick={() =>
+                          setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
+                        }
+                        title={`贴上「${m.label}」`}
+                      >
+                        <span className="studio__matImg">
+                          <img src={m.url} alt="" />
+                        </span>
+                        <span className="studio__matLabel">{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
