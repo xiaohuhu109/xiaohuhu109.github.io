@@ -22,6 +22,7 @@
 
 import { create } from 'zustand'
 import profileJson from '../content/profile.json'
+import propsJson from '../content/props.json'
 import stickerJson from '../content/stickers.json'
 import themeJson from '../content/theme.json'
 import { DEFAULT_THEME, THEMES, type Palette } from '../scene/themes'
@@ -52,16 +53,34 @@ export type Sticker = {
 
 export type PartKey = keyof Palette
 
+/**
+ * 门上那几件 3D 实体（三张拍立得 + 海报）的可调参数。
+ * 它们不是贴花图集里的平面贴纸，而是有厚度、可单独拖动的实体，
+ * 位置由场景里的拖拽决定；这里只存工作台里能微调的「大小 / 角度」。
+ */
+export type PropKind = 'polaroidTop' | 'polaroidLeft' | 'polaroidRight' | 'poster'
+export type PropTweak = { scale: number; rot: number }
+
+/** 出厂角度与大小来自 props.json（场景层也读它），保证两处一致 */
+const PROP_DEFAULTS: Record<PropKind, PropTweak> = {
+  polaroidTop: { ...(propsJson as Record<PropKind, PropTweak>).polaroidTop },
+  polaroidLeft: { ...(propsJson as Record<PropKind, PropTweak>).polaroidLeft },
+  polaroidRight: { ...(propsJson as Record<PropKind, PropTweak>).polaroidRight },
+  poster: { ...(propsJson as Record<PropKind, PropTweak>).poster },
+}
+
 /** 面板里「当前选中的东西」 */
 export type Selection =
   | null
   | { kind: 'part'; key: PartKey }
   | { kind: 'sticker'; id: string }
+  | { kind: 'prop'; key: PropKind }
 
 type Draft = {
   themeId: string
   palette: Palette
   stickers: Sticker[]
+  props: Record<PropKind, PropTweak>
   profile: Profile
 }
 
@@ -117,6 +136,7 @@ function factoryDraft(): Draft {
     themeId,
     palette: resolvePalette(themeId, override),
     stickers: clone((stickerJson as { stickers: Sticker[] }).stickers),
+    props: clone(PROP_DEFAULTS),
     profile: clone(profileJson as unknown as Profile),
   }
 }
@@ -133,6 +153,7 @@ function initialDraft(): Draft {
       themeId: saved.themeId && THEMES[saved.themeId] ? saved.themeId : base.themeId,
       palette: saved.palette ? { ...base.palette, ...saved.palette } : base.palette,
       stickers: Array.isArray(saved.stickers) ? saved.stickers : base.stickers,
+      props: saved.props ? { ...base.props, ...saved.props } : base.props,
       profile: saved.profile ? { ...base.profile, ...saved.profile } : base.profile,
     }
   } catch {
@@ -180,6 +201,10 @@ type EditorStore = {
   /** 从素材库贴一张新的到门上；返回新 id，调用方顺便选中它 */
   addSticker: (url: string, note: string) => string
   removeSticker: (id: string) => void
+  /** 一键把门内侧装饰换成整套剪贴；再点一次切回文件里的原版 */
+  applyStickerKit: () => void
+  /** 3D 实体（拍立得/海报）的大小角度微调 */
+  patchProp: (key: PropKind, patch: Partial<PropTweak>) => void
   patchProfile: (patch: Partial<Profile>) => void
   reset: () => void
 }
@@ -196,7 +221,40 @@ export const NEW_STICKER_DEFAULT_WIDTH: Record<string, number> = {
   'nz-cat.webp': 0.16,
   'nz-flower.webp': 0.16,
   'nz-poster.webp': 0.22,
+  'cp-cassette.webp': 0.3,
+  'cp-stars.webp': 0.22,
+  'cp-phone.webp': 0.26,
+  'cp-flower.webp': 0.24,
+  'cp-sign.webp': 0.26,
+  'cp-envelope.webp': 0.24,
+  'cp-film.webp': 0.24,
+  'cp-parcel.webp': 0.24,
+  'cp-darling.webp': 0.24,
+  'cp-oldsoul.webp': 0.22,
+  'cp-love.webp': 0.22,
+  'cp-stamps.webp': 0.22,
 }
+
+/**
+ * 「整套一键替换」：现代潮流剪贴这套 12 张在门内侧的排布。
+ *
+ * 坐标沿用 stickers.json 的口径（left/top 为左上角占门面比例，width 占门宽）。
+ * 上下分区、错落摆放，密度和原版接近；换上后每张仍可单独拖、改大小角度。
+ */
+export const STICKER_KIT: Sticker[] = [
+  { id: 'kit-cassette', note: '磁带', url: '/assets/obj2/cp-cassette.webp', left: 0.06, top: 0.08, width: 0.3, rot: -3, on: true },
+  { id: 'kit-stars', note: '星星', url: '/assets/obj2/cp-stars.webp', left: 0.7, top: 0.07, width: 0.22, rot: 4, on: true },
+  { id: 'kit-phone', note: '电话', url: '/assets/obj2/cp-phone.webp', left: 0.4, top: 0.1, width: 0.26, rot: 2, on: true },
+  { id: 'kit-sign', note: '路标', url: '/assets/obj2/cp-sign.webp', left: 0.05, top: 0.3, width: 0.26, rot: -5, on: true },
+  { id: 'kit-love', note: 'love', url: '/assets/obj2/cp-love.webp', left: 0.72, top: 0.3, width: 0.22, rot: 6, on: true },
+  { id: 'kit-envelope', note: '信封', url: '/assets/obj2/cp-envelope.webp', left: 0.36, top: 0.35, width: 0.24, rot: -2, on: true },
+  { id: 'kit-film', note: '胶片', url: '/assets/obj2/cp-film.webp', left: 0.08, top: 0.53, width: 0.24, rot: 3, on: true },
+  { id: 'kit-darling', note: 'DARLING', url: '/assets/obj2/cp-darling.webp', left: 0.68, top: 0.52, width: 0.24, rot: -4, on: true },
+  { id: 'kit-flower', note: '花束', url: '/assets/obj2/cp-flower.webp', left: 0.39, top: 0.58, width: 0.24, rot: 2, on: true },
+  { id: 'kit-oldsoul', note: '文字卡', url: '/assets/obj2/cp-oldsoul.webp', left: 0.06, top: 0.76, width: 0.22, rot: -3, on: true },
+  { id: 'kit-parcel', note: '包裹', url: '/assets/obj2/cp-parcel.webp', left: 0.4, top: 0.8, width: 0.24, rot: 4, on: true },
+  { id: 'kit-stamps', note: '邮票', url: '/assets/obj2/cp-stamps.webp', left: 0.71, top: 0.78, width: 0.22, rot: -5, on: true },
+]
 
 export const useEditorStore = create<EditorStore>((set) => ({
   editMode: EDIT_MODE,
@@ -308,6 +366,28 @@ export const useEditorStore = create<EditorStore>((set) => ({
       }
     }),
 
+  applyStickerKit: () =>
+    set((st) => {
+      const usingKit = st.draft.stickers.some((s) => s.id.startsWith('kit-'))
+      // 当前是整套 → 切回文件里的原版；否则 → 存下当前，换上整套
+      const nextStickers = usingKit
+        ? clone((stickerJson as { stickers: Sticker[] }).stickers)
+        : clone(STICKER_KIT)
+      const draft = { ...st.draft, stickers: nextStickers }
+      persist(draft)
+      return { draft, hasDraft: true, selection: null }
+    }),
+
+  patchProp: (key, patch) =>
+    set((st) => {
+      const draft = {
+        ...st.draft,
+        props: { ...st.draft.props, [key]: { ...st.draft.props[key], ...patch } },
+      }
+      persist(draft)
+      return { draft, hasDraft: true, selection: { kind: 'prop', key } }
+    }),
+
   patchProfile: (patch) =>
     set((st) => {
       const draft = { ...st.draft, profile: { ...st.draft.profile, ...patch } }
@@ -337,6 +417,7 @@ export const useEditMode = () => useEditorStore((s) => s.editMode)
 export const useSelection = () => useEditorStore((s) => s.selection)
 export const useSelect = () => useEditorStore((s) => s.select)
 export const useStickers = () => useEditorStore((s) => s.draft.stickers)
+export const useProps = () => useEditorStore((s) => s.draft.props)
 export const useProfile = () => useEditorStore((s) => s.draft.profile)
 
 /**
@@ -403,9 +484,20 @@ export function exportFiles(): { name: string; text: string }[] {
     })),
   }
 
+  const propsOut = {
+    _说明: '门上四件 3D 实体（三张拍立得 + 海报）的大小与角度。scale=1 为原始大小，rot 单位为度。位置直接在场景里拖动。',
+    ...Object.fromEntries(
+      (Object.keys(draft.props) as PropKind[]).map((k) => [
+        k,
+        { scale: +draft.props[k].scale.toFixed(3), rot: +draft.props[k].rot.toFixed(2) },
+      ]),
+    ),
+  }
+
   return [
     { name: 'profile.json', text: JSON.stringify(profileOut, null, 2) + '\n' },
     { name: 'theme.json', text: JSON.stringify(themeOut, null, 2) + '\n' },
     { name: 'stickers.json', text: JSON.stringify(stickerOut, null, 2) + '\n' },
+    { name: 'props.json', text: JSON.stringify(propsOut, null, 2) + '\n' },
   ]
 }

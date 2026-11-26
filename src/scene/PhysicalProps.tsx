@@ -830,7 +830,7 @@ export function GuitarModel() {
  * contact shadow on the locker door instead of intersecting the vent slats.
  */
 export function PosterCardModel({
-  url = '/assets/obj/posterwall.webp',
+  url = '/assets/obj2/cp-poster.webp',
 }: {
   url?: string
 }) {
@@ -878,7 +878,7 @@ export function PosterCardModel({
   )
 }
 
-const POLAROID_SOURCE_SIZE = [760, 704] as const
+const POLAROID_SOURCE_SIZE = [752, 704] as const
 
 /** Pixel rectangle in an unmodified source image, measured from its top-left. */
 export type PixelCrop = Readonly<{
@@ -925,10 +925,15 @@ function useCroppedTexture(
  * recreated by geometry below, so every card can move independently without a
  * fragment of either neighbouring card travelling with it.
  */
+/**
+ * 三张独立拍立得的照片窗口，量自 polaroids-new.webp（海边/咖啡/花束那套，
+ * 752×704）。矩形只取照片画面、不取白框和胶带 —— 卡框与接触阴影由几何体重建，
+ * 这样每张卡能独立拖动而不带走邻卡的碎片。
+ */
 export const POLAROID_CROPS = {
-  friends: { x: 290, y: 70, width: 240, height: 190 },
-  beach: { x: 65, y: 325, width: 225, height: 185 },
-  camera: { x: 465, y: 350, width: 205, height: 190 },
+  friends: { x: 284, y: 74, width: 201, height: 193 }, // 海边·纸船
+  beach: { x: 116, y: 358, width: 183, height: 181 }, // 咖啡·绿植
+  camera: { x: 490, y: 402, width: 158, height: 189 }, // 花束·花瓶
 } as const satisfies Record<string, PixelCrop>
 
 /**
@@ -947,7 +952,7 @@ export function PolaroidCardModel({
   crop: PixelCrop
   size: readonly [width: number, height: number]
 }) {
-  const texture = useCroppedTexture('/assets/obj2/polaroids.webp', POLAROID_SOURCE_SIZE, crop)
+  const texture = useCroppedTexture('/assets/obj2/polaroids-new.webp', POLAROID_SOURCE_SIZE, crop)
   const [cardWidth, cardHeight] = size
   const sourceAspect = crop.width / crop.height
   const maxPhotoWidth = cardWidth - 0.046

@@ -1,6 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Vector3, type Group } from 'three'
+import propsJson from '../content/props.json'
+import { EDIT_MODE, useEditorStore, type PropKind, type PropTweak } from '../editor/editorStore'
 import { introTime } from '../experience/experienceClock'
 import { useSceneCapabilities } from '../store'
 import { ID_CARD_AT, ID_CARD_SIZE } from './decalSpecs'
@@ -53,6 +55,19 @@ import SurfaceDraggable, {
 type V3 = readonly [number, number, number]
 
 const _anchor = new Vector3()
+
+const DEG = Math.PI / 180
+/**
+ * 四件门上实体的可调大小 / 角度。
+ * 访客：读 props.json（构建期真相源，零运行时开销）。
+ * 编辑：读工作台 store，改滑杆立刻重渲染；微调配好后从工作台导出 props.json 覆盖即可。
+ */
+function usePropTweak(key: PropKind): PropTweak {
+  const live = useEditorStore((s) => s.draft.props[key])
+  if (EDIT_MODE && live) return live
+  return (propsJson as Record<PropKind, PropTweak>)[key]
+}
+
 const BAY_MIN_X = bayLeft(OPEN_BAY) + 0.025
 const BAY_MAX_X = bayLeft(OPEN_BAY) + BAY_PITCH - 0.025
 const SHELF_MIN_Z = CAVITY_BACK_Z + BACK_T * 0.25
@@ -87,7 +102,7 @@ const GUITAR = findSpec('Prop_Guitar')
 
 const POSTER: PropSpec = {
   name: 'Prop_Door01_Poster',
-  url: '/assets/obj/posterwall.webp',
+  url: '/assets/obj2/cp-poster.webp',
   at: [0, 0, 0],
   width: 0.53,
   from: { dz: -0.045, scale: 0.94 },
@@ -207,6 +222,7 @@ function PhysicalItem({
   hotspotOffset = [0, 0, 0],
   hoverLift,
   hoverScale,
+  editKey,
   children,
 }: {
   spec: PropSpec
@@ -222,10 +238,14 @@ function PhysicalItem({
   hotspotOffset?: V3
   hoverLift?: number
   hoverScale?: number
+  /** 编辑模式下点它就在工作台选中这件实体，用于调大小 / 角度 */
+  editKey?: PropKind
   children: ReactNode
 }) {
   const dragRoot = useRef<Group>(null)
   const [anchorX, anchorY, anchorZ] = hotspotOffset
+  const select = useEditorStore((s) => s.select)
+  const onEditTap = EDIT_MODE && editKey ? () => select({ kind: 'prop', key: editKey }) : undefined
 
   useEffect(() => {
     if (!hotspot) return
@@ -249,7 +269,7 @@ function PhysicalItem({
       enabled={enabled}
       hoverLift={hoverLift}
       hoverScale={hoverScale}
-      onTap={hotspot ? () => activateHotspot(hotspot) : undefined}
+      onTap={onEditTap ?? (hotspot ? () => activateHotspot(hotspot) : undefined)}
       onHoverChange={hotspot ? (on) => setHotspotActive(hotspot, on) : undefined}
     >
       <IntroPhysical spec={spec}>
@@ -401,6 +421,7 @@ export function DoorTwoMountedProps() {
  */
 export function DoorOneMountedProps() {
   const caps = useSceneCapabilities()
+  const posterTweak = usePropTweak('poster')
   return (
     <>
       <PhysicalItem
@@ -410,8 +431,9 @@ export function DoorOneMountedProps() {
         bounds={DOOR_FACE_BOUNDS}
         footprint={[0.53, 0.74]}
         enabled={caps.drag}
-        rotation={[0, 0, -0.035]}
-        scale={0.88}
+        rotation={[0, 0, posterTweak.rot * DEG]}
+        scale={0.88 * posterTweak.scale}
+        editKey="poster"
       >
         <PosterCardModel />
       </PhysicalItem>
@@ -450,6 +472,9 @@ export function DoorOneMountedProps() {
  */
 export function DoorFourMountedProps() {
   const caps = useSceneCapabilities()
+  const top = usePropTweak('polaroidTop')
+  const left = usePropTweak('polaroidLeft')
+  const right = usePropTweak('polaroidRight')
   return (
     <>
       <PhysicalItem
@@ -459,7 +484,9 @@ export function DoorFourMountedProps() {
         bounds={DOOR_FACE_BOUNDS}
         footprint={[0.37, 0.323]}
         enabled={caps.drag}
-        rotation={[0, 0, -0.03]}
+        rotation={[0, 0, top.rot * DEG]}
+        scale={top.scale}
+        editKey="polaroidTop"
       >
         <PolaroidCardModel
           name="Polaroid_Friends"
@@ -475,7 +502,9 @@ export function DoorFourMountedProps() {
         bounds={DOOR_FACE_BOUNDS}
         footprint={[0.368, 0.394]}
         enabled={caps.drag}
-        rotation={[0, 0, 0.105]}
+        rotation={[0, 0, left.rot * DEG]}
+        scale={left.scale}
+        editKey="polaroidLeft"
       >
         <PolaroidCardModel
           name="Polaroid_Beach"
@@ -491,7 +520,9 @@ export function DoorFourMountedProps() {
         bounds={DOOR_FACE_BOUNDS}
         footprint={[0.374, 0.4]}
         enabled={caps.drag}
-        rotation={[0, 0, -0.09]}
+        rotation={[0, 0, right.rot * DEG]}
+        scale={right.scale}
+        editKey="polaroidRight"
       >
         <PolaroidCardModel
           name="Polaroid_Camera"

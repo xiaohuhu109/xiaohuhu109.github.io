@@ -18,9 +18,11 @@ import {
   useEditMode,
   useEditorStore,
   useProfile,
+  useProps,
   useSelection,
   type PartKey,
   type Profile,
+  type PropKind,
   type Sticker,
 } from './editorStore'
 import { THEMES } from '../scene/themes'
@@ -82,7 +84,23 @@ const STICKER_SOURCES = [
   'stk11',
 ]
 
-/** 素材库里的「新贴纸」——这次做的一批，名字不带「（原）」 */
+/** 整套剪贴这一栏（和你审核过的那批一一对应，12 张） */
+const KIT_MATERIALS: { url: string; label: string }[] = [
+  { url: '/assets/obj2/cp-cassette.webp', label: '磁带' },
+  { url: '/assets/obj2/cp-stars.webp', label: '星星' },
+  { url: '/assets/obj2/cp-phone.webp', label: '电话' },
+  { url: '/assets/obj2/cp-flower.webp', label: '花束' },
+  { url: '/assets/obj2/cp-sign.webp', label: '路标' },
+  { url: '/assets/obj2/cp-envelope.webp', label: '信封' },
+  { url: '/assets/obj2/cp-film.webp', label: '胶片' },
+  { url: '/assets/obj2/cp-parcel.webp', label: '包裹' },
+  { url: '/assets/obj2/cp-darling.webp', label: 'DARLING' },
+  { url: '/assets/obj2/cp-oldsoul.webp', label: '文字卡' },
+  { url: '/assets/obj2/cp-love.webp', label: 'love' },
+  { url: '/assets/obj2/cp-stamps.webp', label: '邮票' },
+]
+
+/** 素材库里的「新贴纸」——之前做的一批，名字不带「（原）」 */
 const NEW_MATERIALS: { url: string; label: string }[] = [
   { url: '/assets/obj2/nz-polaroids.webp', label: '拍立得三卡' },
   { url: '/assets/obj2/nz-slogan.webp', label: '标语' },
@@ -91,6 +109,15 @@ const NEW_MATERIALS: { url: string; label: string }[] = [
   { url: '/assets/obj2/nz-flower.webp', label: '小花' },
   { url: '/assets/obj2/nz-poster.webp', label: '海报' },
 ]
+
+/** 四件 3D 实体的中文名，用于「实体微调」列表 */
+const PROP_LABEL: Record<PropKind, string> = {
+  polaroidTop: '上方拍立得 · 海边',
+  polaroidLeft: '左下拍立得 · 咖啡',
+  polaroidRight: '右下拍立得 · 花束',
+  poster: '左侧海报',
+}
+const PROP_KEYS: PropKind[] = ['polaroidTop', 'polaroidLeft', 'polaroidRight', 'poster']
 
 /** 素材库里的「原贴纸」——清单后面标「（原）」 */
 const OLD_MATERIALS: { url: string; label: string }[] = STICKER_SOURCES.map((s) => ({
@@ -124,13 +151,18 @@ export default function EditorPanel() {
   const pending = useEditorStore((s) => s.pendingSticker)
   const setPending = useEditorStore((s) => s.setPendingSticker)
   const patchProfile = useEditorStore((s) => s.patchProfile)
+  const applyStickerKit = useEditorStore((s) => s.applyStickerKit)
+  const patchProp = useEditorStore((s) => s.patchProp)
   const reset = useEditorStore((s) => s.reset)
   const hasDraft = useEditorStore((s) => s.hasDraft)
+  const props = useProps()
 
   const [tab, setTab] = useState<Tab>('color')
   // 面板收起只是「暂时让开视线」，面板太宽会挡住右侧两联柜
   const [min, setMin] = useState(false)
   const profile = useProfile()
+
+  const usingKit = draft.stickers.some((s) => s.id.startsWith('kit-'))
 
   // 在场景里点了什么，就把面板切到对应的页签
   useEffect(() => {
@@ -259,8 +291,43 @@ export default function EditorPanel() {
               从素材库点一张，再点柜门想贴的位置；贴上后可直接拖动、用下面的滑杆微调。
             </p>
 
-            {/* 素材库：新贴纸 + 原贴纸（标「原」） */}
+            {/* 整套一键替换：把审核通过的这套剪贴整组换上门，再点切回原版 */}
+            <div className="studio__kit">
+              <button
+                type="button"
+                className="studio__btn"
+                data-on={usingKit ? '' : undefined}
+                onClick={applyStickerKit}
+              >
+                {usingKit ? '切回原版贴纸' : '一键换成整套剪贴'}
+              </button>
+              <span className="studio__kitNote">
+                {usingKit ? '当前是整套剪贴，点上面切回文件里的原版' : '整组替换门内侧装饰，位置都排好了，换完仍可单张微调'}
+              </span>
+            </div>
+
+            {/* 素材库：整套剪贴 + 新贴纸 + 原贴纸（标「原」） */}
             <div className="studio__lib">
+              <div className="studio__libTitle">整套剪贴（审核通过·12 张）</div>
+              <div className="studio__libGrid">
+                {KIT_MATERIALS.map((m) => (
+                  <button
+                    key={m.url}
+                    type="button"
+                    className="studio__mat"
+                    data-on={pending?.url === m.url ? '' : undefined}
+                    onClick={() =>
+                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
+                    }
+                    title={`贴上「${m.label}」`}
+                  >
+                    <span className="studio__matImg">
+                      <img src={m.url} alt="" />
+                    </span>
+                    <span className="studio__matLabel">{m.label}</span>
+                  </button>
+                ))}
+              </div>
               <div className="studio__libTitle">新贴纸</div>
               <div className="studio__libGrid">
                 {NEW_MATERIALS.map((m) => (
@@ -347,12 +414,19 @@ export default function EditorPanel() {
                 <label className="studio__select">
                   <span>换成哪张贴纸</span>
                   <select
-                    value={[...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
+                    value={[...KIT_MATERIALS, ...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
                     onChange={(e) =>
                       patchSticker(selectedSticker.id, { url: e.target.value })
                     }
                   >
                     <option value="">（自定义素材）</option>
+                    <optgroup label="整套剪贴">
+                      {KIT_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
                     <optgroup label="新贴纸">
                       {NEW_MATERIALS.map((m) => (
                         <option key={m.url} value={m.url}>
@@ -420,6 +494,55 @@ export default function EditorPanel() {
                 )
               })}
             </ul>
+
+            {/* 3D 实体微调：三张拍立得 + 海报，点场景里的它们或下面的名字都能选中 */}
+            <div className="studio__props">
+              <div className="studio__libTitle">实体微调 · 大小 / 角度</div>
+              <p className="studio__hint studio__hint--tight">
+                门上的三张拍立得和海报是有厚度的实体，位置请直接在场景里拖；这里调大小和角度。
+              </p>
+              <div className="studio__propList">
+                {PROP_KEYS.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="studio__propBtn"
+                    data-on={selection?.kind === 'prop' && selection.key === key ? '' : undefined}
+                    onClick={() => select({ kind: 'prop', key })}
+                  >
+                    {PROP_LABEL[key]}
+                  </button>
+                ))}
+              </div>
+              {selection?.kind === 'prop' && (
+                <div className="studio__detail">
+                  <b className="studio__detailTitle">{PROP_LABEL[selection.key]}</b>
+                  {(
+                    [
+                      ['scale', '大小', 0.7, 1.4, 0.01],
+                      ['rot', '角度', -20, 20, 0.5],
+                    ] as ['scale' | 'rot', string, number, number, number][]
+                  ).map(([key, label, lo, hi, step]) => (
+                    <label key={key} className="studio__range">
+                      <span>
+                        {label}
+                        <em>{key === 'scale' ? props[selection.key].scale.toFixed(2) : props[selection.key].rot.toFixed(1) + '°'}</em>
+                      </span>
+                      <input
+                        type="range"
+                        min={lo}
+                        max={hi}
+                        step={step}
+                        value={props[selection.key][key]}
+                        onChange={(e) =>
+                          patchProp(selection.key, { [key]: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
           </>
         )}
 
@@ -449,8 +572,8 @@ export default function EditorPanel() {
         {tab === 'export' && (
           <>
             <p className="studio__hint">
-              导出后把三个文件覆盖到 <code>locker-folio/src/content/</code>，
-              再跑一次构建就是线上内容。
+              导出后把四个文件覆盖到 <code>locker-folio/src/content/</code>，
+              再跑一次构建就是线上内容。props.json 存的是拍立得 / 海报的大小角度。
             </p>
             <div className="studio__exports">
               {exportFiles().map((f) => (

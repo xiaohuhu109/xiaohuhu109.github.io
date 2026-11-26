@@ -46,7 +46,10 @@ import sharp from 'sharp'
 
 sharp.cache(false)
 
-const ROOT = new URL('../..', import.meta.url).pathname.replace(/\/$/, '')
+// 用 cwd 而不是 import.meta.url：工程在中文路径下时，URL.pathname 会被
+// percent-encode（/D:/my/%E4%B8%AA...），sharp 据此找不到文件。脚本约定从
+// 工程根目录运行（见文件头的命令），cwd 始终是真实路径。
+const ROOT = process.cwd()
 const DRY = process.argv.includes('--dry')
 /** --check：只校验磁盘上的图集与 UV 表是不是当前源图与配置的产物，不写文件 */
 const CHECK = process.argv.includes('--check')
@@ -103,6 +106,19 @@ const MEMBERS = [
   { url: '/assets/obj2/nz-cat.webp', maxW: 180, why: '工作台新素材' },
   { url: '/assets/obj2/nz-flower.webp', maxW: 150, why: '工作台新素材' },
   { url: '/assets/obj2/nz-poster.webp', maxW: 260, why: '工作台新素材' },
+  // ── 现代潮流剪贴整套（审核通过后落地，12 张门贴） ──
+  { url: '/assets/obj2/cp-cassette.webp', maxW: 300, why: '剪贴整套·磁带' },
+  { url: '/assets/obj2/cp-stars.webp', maxW: 240, why: '剪贴整套·星星' },
+  { url: '/assets/obj2/cp-phone.webp', maxW: 280, why: '剪贴整套·电话' },
+  { url: '/assets/obj2/cp-flower.webp', maxW: 260, why: '剪贴整套·花束' },
+  { url: '/assets/obj2/cp-sign.webp', maxW: 280, why: '剪贴整套·路标' },
+  { url: '/assets/obj2/cp-envelope.webp', maxW: 260, why: '剪贴整套·信封' },
+  { url: '/assets/obj2/cp-film.webp', maxW: 260, why: '剪贴整套·胶片' },
+  { url: '/assets/obj2/cp-parcel.webp', maxW: 260, why: '剪贴整套·包裹' },
+  { url: '/assets/obj2/cp-darling.webp', maxW: 260, why: '剪贴整套·字标' },
+  { url: '/assets/obj2/cp-oldsoul.webp', maxW: 240, why: '剪贴整套·文字卡' },
+  { url: '/assets/obj2/cp-love.webp', maxW: 240, why: '剪贴整套·love' },
+  { url: '/assets/obj2/cp-stamps.webp', maxW: 240, why: '剪贴整套·邮票' },
 ]
 
 /** texture-report.mjs 判定必须走混合的块；其余全部 cutout */
