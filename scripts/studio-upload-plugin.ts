@@ -32,7 +32,7 @@
  * ========================================================================== */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import sharp from 'sharp'
@@ -430,6 +430,67 @@ async function handleUpload(req: IncomingMessage, root: string, send: Send) {
   return send(200, { ok: true, ...entry })
 }
 
+/**
+ * 删除一张上传素材：文件、清单、图集三处一起清。
+ *
+ * 为什么不能只删图片文件：素材清单还指着一个不存在的文件时，工作台素材库
+ * 会出裂图，门上引用它的贴纸也会去请求一个 404。所以三处必须同步，
+ * 最后再重打一次图集，让它的 UV 从 doorDecals.webp 里彻底消失。
+ *
+ * 只允许删 `/assets/obj2/up-*`：内置素材（stk*、cp-*、nz-*）是工程资产，
+ * 工作台那边只做「从库里隐藏」，不动文件。
+ */
+async function handleDelete(req: IncomingMessage, root: string, send: Send) {
+  let raw: string
+  try {
+    raw = await readBody(req)
+  } catch (e) {
+    return send(413, { ok: false, error: e instanceof Error ? e.message : '读取请求失败' })
+  }
+
+  let url: unknown
+  try {
+    url = (JSON.parse(raw) as { url?: unknown }).url
+  } catch {
+    return send(400, { ok: false, error: '请求格式不对' })
+  }
+  if (typeof url !== 'string' || !url.startsWith('/assets/obj2/up-')) {
+    return send(400, { ok: false, error: '只能删除自己上传的素材' })
+  }
+
+  const list = readManifest(root)
+  if (!list.some((x) => x.url === url)) {
+    return send(404, { ok: false, error: '素材清单里没有这一张' })
+  }
+
+  const file = join(root, OBJ_DIR, url.split('/').pop() ?? '')
+  try {
+    if (existsSync(file)) unlinkSync(file)
+  } catch (e) {
+    return send(500, { ok: false, error: e instanceof Error ? e.message : '删除图片失败' })
+  }
+
+  try {
+    writeFileSync(
+      join(root, MANIFEST),
+      JSON.stringify(list.filter((x) => x.url !== url), null, 2) + '\n',
+    )
+  } catch (e) {
+    return send(500, { ok: false, error: e instanceof Error ? e.message : '更新素材清单失败' })
+  }
+
+  const pack = spawnSync(process.execPath, [join(root, 'scripts/assets/pack-decals.mjs')], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  if (pack.status !== 0) {
+    const tail = `${pack.stdout ?? ''}${pack.stderr ?? ''}`.trim().split('\n').slice(-4).join(' / ')
+    return send(500, { ok: false, error: `已删除，但重打图集失败：${tail || '未知错误'}` })
+  }
+
+  return send(200, { ok: true, url })
+}
+
 export default function studioUpload(): Plugin {
   return {
     name: 'studio-upload',
@@ -454,6 +515,10 @@ export default function studioUpload(): Plugin {
         }
         if (path === '/__studio/upload' && req.method === 'POST') {
           void handleUpload(req, root, send)
+          return
+        }
+        if (path === '/__studio/delete-upload' && req.method === 'POST') {
+          void handleDelete(req, root, send)
           return
         }
         send(404, { ok: false, error: '没有这个接口' })

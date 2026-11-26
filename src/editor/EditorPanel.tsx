@@ -17,6 +17,7 @@ import {
   exportFiles,
   useEditMode,
   useEditorStore,
+  useHiddenMaterials,
   useProfile,
   useProps,
   useSelection,
@@ -128,6 +129,62 @@ const OLD_MATERIALS: { url: string; label: string }[] = STICKER_SOURCES.map((s) 
   label: `${s}（原）`,
 }))
 
+/**
+ * 素材库网格。
+ *
+ * 四栏（整套剪贴 / 新贴纸 / 原贴纸 / 我的素材）原来各写一遍一模一样的
+ * button，加了删除角标后必须一起改，所以收成一个组件：多一栏只需多传一组数据。
+ *
+ * 删除角标 × 放在**按钮外面**的包裹层里 —— button 里不能嵌 button，
+ * 否则点删除会连带触发「选中这张素材去贴」。
+ */
+function MaterialGrid({
+  items,
+  pendingUrl,
+  onPick,
+  onDelete,
+  delTitle,
+}: {
+  items: { url: string; label: string }[]
+  pendingUrl?: string
+  onPick: (m: { url: string; label: string }) => void
+  onDelete?: (m: { url: string; label: string }) => void
+  delTitle?: string
+}) {
+  if (items.length === 0) return null
+  return (
+    <div className="studio__libGrid">
+      {items.map((m) => (
+        <div key={m.url} className="studio__matWrap">
+          <button
+            type="button"
+            className="studio__mat"
+            data-on={pendingUrl === m.url ? '' : undefined}
+            onClick={() => onPick(m)}
+            title={`贴上「${m.label}」`}
+          >
+            <span className="studio__matImg">
+              <img src={m.url} alt="" />
+            </span>
+            <span className="studio__matLabel">{m.label}</span>
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              className="studio__matDel"
+              title={delTitle ?? '从素材库删掉'}
+              aria-label={`删除素材「${m.label}」`}
+              onClick={() => onDelete(m)}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function download(name: string, text: string) {
   const blob = new Blob([text], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -162,6 +219,9 @@ export default function EditorPanel() {
   const versions = useVersions()
   const tab = useTab()
   const setTab = useEditorStore((s) => s.setTab)
+  const hiddenMaterials = useHiddenMaterials()
+  const hideMaterial = useEditorStore((s) => s.hideMaterial)
+  const restoreMaterials = useEditorStore((s) => s.restoreMaterials)
 
   // 面板收起只是「暂时让开视线」，面板太宽会挡住右侧两联柜
   const [min, setMin] = useState(false)
@@ -228,6 +288,63 @@ export default function EditorPanel() {
       alert(e instanceof Error ? e.message : '上传失败')
     }
   }
+
+  /*
+   * 内置素材的「删」＝ 只从素材库隐藏。
+   *
+   * stk* / cp-* / nz-* 是工程资产：整套预设、图集对账、README 清单都按它们
+   * 写死的，真删文件会牵连一片。所以这一层只把 URL 记进隐藏名单，
+   * 素材库渲染时过滤掉，随时一键恢复；门上已经贴的那张也照旧生效。
+   */
+  const hideOne = (m: { url: string; label: string }) => {
+    const used = draft.stickers.some((s) => s.url === m.url)
+    const tip = used
+      ? `把「${m.label}」从素材库隐藏？\n\n门上已经贴的那张会保留，不受影响；随时可以一键恢复全部隐藏素材。`
+      : `把「${m.label}」从素材库隐藏？\n\n只影响素材库显示，随时可以一键恢复。`
+    if (!window.confirm(tip)) return
+    hideMaterial(m.url)
+    if (pending?.url === m.url) setPending(null)
+  }
+
+  /* 上传素材的「删」＝ 真删：图片文件、清单、图集三处一起清 */
+  const deleteUpload = async (m: { url: string; label: string }) => {
+    const used = draft.stickers.filter((s) => s.url === m.url)
+    const where = used
+      .slice(0, 3)
+      .map((s) => s.note ?? s.id)
+      .join('、')
+    const tip = used.length
+      ? `「${m.label}」现在贴在门上 ${used.length} 处（${where}${used.length > 3 ? ' 等' : ''}）。\n删掉素材后，这些贴纸会一起移除。\n\n仍要删除？`
+      : `删除素材「${m.label}」？\n\n图片文件、素材清单、贴纸图集会一起清理，删完就不能在素材库里再选到它。`
+    if (!window.confirm(tip)) return
+
+    setUploading('正在删除 + 重打图集…')
+    try {
+      const res = await fetch('/__studio/delete-upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: m.url }),
+      })
+      const out = (await res.json()) as { ok?: boolean; error?: string }
+      if (!res.ok || !out.ok) throw new Error(out.error ?? '删除失败')
+      // 图集少了这一张，引用它的贴纸必须一起撤掉，否则会去请求一个 404
+      used.forEach((s) => removeSticker(s.id))
+      setUploads((prev) => prev.filter((x) => x.url !== m.url))
+      if (pending?.url === m.url) setPending(null)
+      setUploading('已删除，正在刷新…')
+      window.setTimeout(() => location.reload(), 700)
+    } catch (e) {
+      setUploading(null)
+      alert(e instanceof Error ? e.message : '删除失败')
+    }
+  }
+
+  /** 素材库列表：先滤掉被隐藏的内置素材 */
+  const visible = (list: { url: string; label: string }[]) =>
+    list.filter((m) => !hiddenMaterials.includes(m.url))
+  /** 点一张素材：再点一次取消待放置状态 */
+  const pick = (m: { url: string; label: string }) =>
+    setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
 
   const usingKit = draft.stickers.some((s) => s.id.startsWith('kit-'))
 
@@ -507,65 +624,34 @@ export default function EditorPanel() {
             {/* 素材库：整套剪贴 + 新贴纸 + 原贴纸（标「原」） */}
             <div className="studio__lib">
               <div className="studio__libTitle">整套剪贴（审核通过·12 张）</div>
-              <div className="studio__libGrid">
-                {KIT_MATERIALS.map((m) => (
-                  <button
-                    key={m.url}
-                    type="button"
-                    className="studio__mat"
-                    data-on={pending?.url === m.url ? '' : undefined}
-                    onClick={() =>
-                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
-                    }
-                    title={`贴上「${m.label}」`}
-                  >
-                    <span className="studio__matImg">
-                      <img src={m.url} alt="" />
-                    </span>
-                    <span className="studio__matLabel">{m.label}</span>
-                  </button>
-                ))}
-              </div>
+              <MaterialGrid
+                items={visible(KIT_MATERIALS)}
+                pendingUrl={pending?.url}
+                onPick={pick}
+                onDelete={hideOne}
+                delTitle="从素材库隐藏这张（不动文件）"
+              />
               <div className="studio__libTitle">新贴纸</div>
-              <div className="studio__libGrid">
-                {NEW_MATERIALS.map((m) => (
-                  <button
-                    key={m.url}
-                    type="button"
-                    className="studio__mat"
-                    data-on={pending?.url === m.url ? '' : undefined}
-                    onClick={() =>
-                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
-                    }
-                    title={`贴上「${m.label}」`}
-                  >
-                    <span className="studio__matImg">
-                      <img src={m.url} alt="" />
-                    </span>
-                    <span className="studio__matLabel">{m.label}</span>
-                  </button>
-                ))}
-              </div>
+              <MaterialGrid
+                items={visible(NEW_MATERIALS)}
+                pendingUrl={pending?.url}
+                onPick={pick}
+                onDelete={hideOne}
+                delTitle="从素材库隐藏这张（不动文件）"
+              />
               <div className="studio__libTitle studio__libTitle--old">原贴纸（原）</div>
-              <div className="studio__libGrid">
-                {OLD_MATERIALS.map((m) => (
-                  <button
-                    key={m.url}
-                    type="button"
-                    className="studio__mat"
-                    data-on={pending?.url === m.url ? '' : undefined}
-                    onClick={() =>
-                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
-                    }
-                    title={`贴上「${m.label}」`}
-                  >
-                    <span className="studio__matImg">
-                      <img src={m.url} alt="" />
-                    </span>
-                    <span className="studio__matLabel">{m.label}</span>
-                  </button>
-                ))}
-              </div>
+              <MaterialGrid
+                items={visible(OLD_MATERIALS)}
+                pendingUrl={pending?.url}
+                onPick={pick}
+                onDelete={hideOne}
+                delTitle="从素材库隐藏这张（不动文件）"
+              />
+              {hiddenMaterials.length > 0 && (
+                <button type="button" className="studio__restore" onClick={restoreMaterials}>
+                  已隐藏 {hiddenMaterials.length} 张素材 · 点这里全部恢复
+                </button>
+              )}
               {/* 我的素材：上传即抠图入库 —— 图会写进 public/assets/obj2 并重打图集，
                   所以它跟着工程走、能反复用，不是只活在这一会儿的草稿 */}
               <div className="studio__upload">
@@ -611,27 +697,13 @@ export default function EditorPanel() {
                 ) : (
                   <p className="studio__note">上传功能只在本地开发服务器里可用。</p>
                 )}
-                {uploads.length > 0 && (
-                  <div className="studio__libGrid">
-                    {uploads.map((m) => (
-                      <button
-                        key={m.url}
-                        type="button"
-                        className="studio__mat"
-                        data-on={pending?.url === m.url ? '' : undefined}
-                        onClick={() =>
-                          setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
-                        }
-                        title={`贴上「${m.label}」`}
-                      >
-                        <span className="studio__matImg">
-                          <img src={m.url} alt="" />
-                        </span>
-                        <span className="studio__matLabel">{m.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <MaterialGrid
+                  items={uploads}
+                  pendingUrl={pending?.url}
+                  onPick={pick}
+                  onDelete={deleteUpload}
+                  delTitle="删除这张素材（文件、清单、图集一起清）"
+                />
               </div>
             </div>
 

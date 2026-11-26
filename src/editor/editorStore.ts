@@ -101,6 +101,14 @@ export const EDIT_MODE =
 
 const STORAGE_KEY = 'locker-studio-v1'
 const VERSIONS_KEY = 'locker-studio-versions-v1'
+/**
+ * 素材库里被「从库里删掉」的内置素材。
+ *
+ * 内置素材（stk*、cp-*、nz-*）是工程资产、不能真删文件，删了整套预设、
+ * 图集、对账脚本都会牵连；所以这一层只做**从素材库隐藏**：存一份 URL 黑名单，
+ * 素材库渲染时过滤掉，随时可以一键恢复。上传的素材才走真删（服务端接口）。
+ */
+const HIDDEN_KEY = 'locker-studio-hidden-v1'
 
 const PROFILE_KEYS: (keyof Profile)[] = [
   '姓名',
@@ -202,6 +210,26 @@ function persistVersions(versions: Version[]) {
   }
 }
 
+function readHidden(): string[] {
+  if (!EDIT_MODE || typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(HIDDEN_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function persistHidden(list: string[]) {
+  if (!EDIT_MODE) return
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(list))
+  } catch {
+    // 忽略
+  }
+}
+
 type EditorStore = {
   editMode: boolean
   draft: Draft
@@ -210,6 +238,8 @@ type EditorStore = {
   tab: StudioTab
   /** 用户手动存的整套版本快照 */
   versions: Version[]
+  /** 从素材库里隐藏掉的内置素材 URL */
+  hiddenMaterials: string[]
   /** 打开时草稿区是否有东西（用来提示「有未导出的改动」） */
   hasDraft: boolean
   /**
@@ -250,6 +280,10 @@ type EditorStore = {
   /** 3D 实体（拍立得/海报）的大小角度微调 */
   patchProp: (key: PropKind, patch: Partial<PropTweak>) => void
   patchProfile: (patch: Partial<Profile>) => void
+  /** 把一张内置素材从素材库里隐藏（不动文件、不影响门上已贴的） */
+  hideMaterial: (url: string) => void
+  /** 恢复全部被隐藏的内置素材 */
+  restoreMaterials: () => void
   reset: () => void
 }
 
@@ -312,6 +346,7 @@ export const useEditorStore = create<EditorStore>((set) => ({
   selection: null,
   tab: 'color',
   versions: loadVersions(),
+  hiddenMaterials: readHidden(),
   hasDraft: EDIT_MODE && typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_KEY),
   stickerTapAt: 0,
   pendingSticker: null,
@@ -487,6 +522,19 @@ export const useEditorStore = create<EditorStore>((set) => ({
       return { draft, hasDraft: true }
     }),
 
+  hideMaterial: (url) =>
+    set((st) => {
+      if (st.hiddenMaterials.includes(url)) return {}
+      const next = [...st.hiddenMaterials, url]
+      persistHidden(next)
+      return { hiddenMaterials: next }
+    }),
+
+  restoreMaterials: () => {
+    persistHidden([])
+    return set({ hiddenMaterials: [] })
+  },
+
   reset: () =>
     set(() => {
       try {
@@ -510,6 +558,7 @@ export const useSelection = () => useEditorStore((s) => s.selection)
 export const useSelect = () => useEditorStore((s) => s.select)
 export const useTab = () => useEditorStore((s) => s.tab)
 export const useVersions = () => useEditorStore((s) => s.versions)
+export const useHiddenMaterials = () => useEditorStore((s) => s.hiddenMaterials)
 export const useStickers = () => useEditorStore((s) => s.draft.stickers)
 export const useProps = () => useEditorStore((s) => s.draft.props)
 export const useProfile = () => useEditorStore((s) => s.draft.profile)

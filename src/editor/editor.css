@@ -898,6 +898,78 @@
   cursor: progress;
 }
 
+/* 素材格 + 右上角删除角标。
+   角标必须挂在素材按钮外面：button 里嵌 button 不合法，点 × 会连带触发选中。 */
+.studio__matWrap {
+  position: relative;
+  min-width: 0;
+}
+
+.studio__matWrap .studio__mat {
+  width: 100%;
+}
+
+.studio__matDel {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(18, 30, 44, 0.16);
+  border-radius: 50%;
+  background: #fff;
+  color: #7b8794;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.studio__matWrap:hover .studio__matDel,
+.studio__matDel:focus-visible {
+  opacity: 1;
+}
+
+.studio__matDel:hover {
+  background: #f04a4a;
+  border-color: #f04a4a;
+  color: #fff;
+}
+
+/* 触屏没有 hover，角标直接常显，否则根本点不到 */
+@media (hover: none) {
+  .studio__matDel {
+    opacity: 1;
+  }
+}
+
+.studio__restore {
+  width: 100%;
+  margin-top: 9px;
+  padding: 7px 10px;
+  border: 1px dashed rgba(18, 30, 44, 0.22);
+  border-radius: 8px;
+  background: transparent;
+  color: #5c6874;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.studio__restore:hover {
+  border-color: #2f7cf6;
+  color: #2f7cf6;
+}
+
 /* 窄屏：面板占满宽度 */
 @media (max-width: 620px) {
   .studio {
