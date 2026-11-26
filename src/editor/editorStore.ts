@@ -164,14 +164,38 @@ type EditorStore = {
    * 会被门板立刻覆盖掉，表现为「贴纸点不动」。
    */
   stickerTapAt: number
+  /**
+   * 素材库里点了一张、正等着贴到柜门上的那张素材。
+   * 这是「操作中的临时态」，不进 draft、不导出、不写 localStorage ——
+   * 刷新页面就消失，符合「没放下的草稿不算数」。
+   */
+  pendingSticker: { url: string; note: string } | null
 
   select: (s: Selection) => void
+  setPendingSticker: (p: { url: string; note: string } | null) => void
   setColor: (key: PartKey, hex: string) => void
   usePreset: (id: string) => void
   patchSticker: (id: string, patch: Partial<Sticker>) => void
   moveSticker: (id: string, left: number, top: number) => void
+  /** 从素材库贴一张新的到门上；返回新 id，调用方顺便选中它 */
+  addSticker: (url: string, note: string) => string
+  removeSticker: (id: string) => void
   patchProfile: (patch: Partial<Profile>) => void
   reset: () => void
+}
+
+/**
+ * 素材库里「贴上来时默认多大」。门板宽 0.924 / 高 2.698，是很窄高的一条，
+ * width 是占门宽的比例；高度由贴图宽高比自动算（见 DecalField 的 layout）。
+ * 数字按素材在门上看着舒服来定，贴上后都能用滑杆再调。
+ */
+export const NEW_STICKER_DEFAULT_WIDTH: Record<string, number> = {
+  'nz-polaroids.webp': 0.34,
+  'nz-slogan.webp': 0.28,
+  'nz-heart.webp': 0.16,
+  'nz-cat.webp': 0.16,
+  'nz-flower.webp': 0.16,
+  'nz-poster.webp': 0.22,
 }
 
 export const useEditorStore = create<EditorStore>((set) => ({
@@ -180,6 +204,9 @@ export const useEditorStore = create<EditorStore>((set) => ({
   selection: null,
   hasDraft: EDIT_MODE && typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_KEY),
   stickerTapAt: 0,
+  pendingSticker: null,
+
+  setPendingSticker: (p) => set({ pendingSticker: p }),
 
   select: (s) =>
     set((st) => ({
@@ -237,6 +264,50 @@ export const useEditorStore = create<EditorStore>((set) => ({
       return { draft, hasDraft: true, selection: { kind: 'sticker', id }, stickerTapAt: performance.now() }
     }),
 
+  addSticker: (url, note) => {
+    // id 要稳定且不和已有的撞：用时间戳 + 计数，够编辑期用
+    const id = `free-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e4).toString(36)}`
+    const fileName = url.split('/').pop() ?? ''
+    const width = NEW_STICKER_DEFAULT_WIDTH[fileName] ?? 0.2
+    set((st) => {
+      const entry: Sticker = {
+        id,
+        note,
+        url,
+        // 先落在门板中段偏上，用户点柜门放置时会立刻被覆盖成点击位置
+        left: 0.38,
+        top: 0.42,
+        width,
+        rot: 0,
+        on: true,
+      }
+      const draft = { ...st.draft, stickers: [...st.draft.stickers, entry] }
+      persist(draft)
+      return {
+        draft,
+        hasDraft: true,
+        selection: { kind: 'sticker', id },
+        stickerTapAt: performance.now(),
+      }
+    })
+    return id
+  },
+
+  removeSticker: (id) =>
+    set((st) => {
+      const draft = {
+        ...st.draft,
+        stickers: st.draft.stickers.filter((s) => s.id !== id),
+      }
+      persist(draft)
+      return {
+        draft,
+        hasDraft: true,
+        // 删掉的正是选中项就清空选择，别让面板还指着一张不存在的贴纸
+        selection: st.selection?.kind === 'sticker' && st.selection.id === id ? null : st.selection,
+      }
+    }),
+
   patchProfile: (patch) =>
     set((st) => {
       const draft = { ...st.draft, profile: { ...st.draft.profile, ...patch } }
@@ -251,7 +322,7 @@ export const useEditorStore = create<EditorStore>((set) => ({
       } catch {
         // 忽略
       }
-      return { draft: factoryDraft(), selection: null, hasDraft: false }
+      return { draft: factoryDraft(), selection: null, hasDraft: false, pendingSticker: null }
     }),
 }))
 

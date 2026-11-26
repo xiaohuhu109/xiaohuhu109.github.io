@@ -10,6 +10,7 @@ import LightsAndShadows from './LightsAndShadows'
 import LockerModel from './LockerModel'
 import PerformanceGovernor from './PerformanceGovernor'
 import DecalField from './DecalField'
+import StickerPlacer from './StickerPlacer'
 import {
   DOOR1_DECALS,
   DOOR4_DECALS,
@@ -70,6 +71,8 @@ function DoorTwoInnerContent({ interactive }: { interactive: boolean }) {
           onMoveEnd={editMode ? (id, left, top) => moveSticker(id, left, top) : undefined}
         />
       </Suspense>
+      {/* 待放置素材时，点门板任意位置落一张（编辑模式才挂载，访客无此层） */}
+      {editMode && <StickerPlacer />}
       <DoorTwoMountedProps />
       <DoorHotspots />
     </group>

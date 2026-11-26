@@ -97,7 +97,12 @@ const MEMBERS = [
   { url: '/assets/obj/posterwall.webp', maxW: 322, why: '门宽 0.56 × 1.6 余量' },
   { url: '/assets/obj/trayA.webp', maxW: 230, why: '门宽 0.40 × 1.6 余量' },
   { url: '/assets/obj/trayB.webp', maxW: 230, why: '门宽 0.40 × 1.6 余量' },
-  { url: '/assets/obj2/polaroids.webp', maxW: 379, why: '门宽 0.66 × 1.6 余量' },
+  { url: '/assets/obj2/polaroids.webp', maxW: 379, why: '门宽 0.66 × 1.6 余量' },  { url: '/assets/obj2/nz-polaroids.webp', maxW: 320, why: '工作台新素材' },
+  { url: '/assets/obj2/nz-slogan.webp', maxW: 280, why: '工作台新素材' },
+  { url: '/assets/obj2/nz-heart.webp', maxW: 200, why: '工作台新素材' },
+  { url: '/assets/obj2/nz-cat.webp', maxW: 180, why: '工作台新素材' },
+  { url: '/assets/obj2/nz-flower.webp', maxW: 150, why: '工作台新素材' },
+  { url: '/assets/obj2/nz-poster.webp', maxW: 260, why: '工作台新素材' },
 ]
 
 /** texture-report.mjs 判定必须走混合的块；其余全部 cutout */

@@ -82,6 +82,24 @@ const STICKER_SOURCES = [
   'stk11',
 ]
 
+/** 素材库里的「新贴纸」——这次做的一批，名字不带「（原）」 */
+const NEW_MATERIALS: { url: string; label: string }[] = [
+  { url: '/assets/obj2/nz-polaroids.webp', label: '拍立得三卡' },
+  { url: '/assets/obj2/nz-slogan.webp', label: '标语' },
+  { url: '/assets/obj2/nz-heart.webp', label: '爱心' },
+  { url: '/assets/obj2/nz-cat.webp', label: '小猫' },
+  { url: '/assets/obj2/nz-flower.webp', label: '小花' },
+  { url: '/assets/obj2/nz-poster.webp', label: '海报' },
+]
+
+/** 素材库里的「原贴纸」——清单后面标「（原）」 */
+const OLD_MATERIALS: { url: string; label: string }[] = STICKER_SOURCES.map((s) => ({
+  url: `/assets/obj2/${s}.webp`,
+  label: `${s}（原）`,
+}))
+
+const isFreeSticker = (id: string) => id.startsWith('free-')
+
 function download(name: string, text: string) {
   const blob = new Blob([text], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -102,6 +120,9 @@ export default function EditorPanel() {
   const setColor = useEditorStore((s) => s.setColor)
   const usePreset = useEditorStore((s) => s.usePreset)
   const patchSticker = useEditorStore((s) => s.patchSticker)
+  const removeSticker = useEditorStore((s) => s.removeSticker)
+  const pending = useEditorStore((s) => s.pendingSticker)
+  const setPending = useEditorStore((s) => s.setPendingSticker)
   const patchProfile = useEditorStore((s) => s.patchProfile)
   const reset = useEditorStore((s) => s.reset)
   const hasDraft = useEditorStore((s) => s.hasDraft)
@@ -235,8 +256,61 @@ export default function EditorPanel() {
         {tab === 'sticker' && (
           <>
             <p className="studio__hint">
-              点场景里的贴纸选中，也可以直接在柜门上拖动，松手就记住位置。
+              从素材库点一张，再点柜门想贴的位置；贴上后可直接拖动、用下面的滑杆微调。
             </p>
+
+            {/* 素材库：新贴纸 + 原贴纸（标「原」） */}
+            <div className="studio__lib">
+              <div className="studio__libTitle">新贴纸</div>
+              <div className="studio__libGrid">
+                {NEW_MATERIALS.map((m) => (
+                  <button
+                    key={m.url}
+                    type="button"
+                    className="studio__mat"
+                    data-on={pending?.url === m.url ? '' : undefined}
+                    onClick={() =>
+                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
+                    }
+                    title={`贴上「${m.label}」`}
+                  >
+                    <span className="studio__matImg">
+                      <img src={m.url} alt="" />
+                    </span>
+                    <span className="studio__matLabel">{m.label}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="studio__libTitle studio__libTitle--old">原贴纸（原）</div>
+              <div className="studio__libGrid">
+                {OLD_MATERIALS.map((m) => (
+                  <button
+                    key={m.url}
+                    type="button"
+                    className="studio__mat"
+                    data-on={pending?.url === m.url ? '' : undefined}
+                    onClick={() =>
+                      setPending(pending?.url === m.url ? null : { url: m.url, note: m.label })
+                    }
+                    title={`贴上「${m.label}」`}
+                  >
+                    <span className="studio__matImg">
+                      <img src={m.url} alt="" />
+                    </span>
+                    <span className="studio__matLabel">{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {pending && (
+              <div className="studio__pending">
+                <span>已选「{pending.note}」— 点柜门放置</span>
+                <button type="button" onClick={() => setPending(null)}>
+                  取消
+                </button>
+              </div>
+            )}
 
             {selectedSticker && (
               <div className="studio__detail">
@@ -273,21 +347,38 @@ export default function EditorPanel() {
                 <label className="studio__select">
                   <span>换成哪张贴纸</span>
                   <select
-                    value={STICKER_SOURCES.find((s) => selectedSticker.url.includes(`${s}.webp`)) ?? ''}
+                    value={[...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
                     onChange={(e) =>
-                      patchSticker(selectedSticker.id, {
-                        url: `/assets/obj2/${e.target.value}.webp`,
-                      })
+                      patchSticker(selectedSticker.id, { url: e.target.value })
                     }
                   >
-                    <option value="">（当前不是标准贴纸）</option>
-                    {STICKER_SOURCES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
+                    <option value="">（自定义素材）</option>
+                    <optgroup label="新贴纸">
+                      {NEW_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="原贴纸">
+                      {OLD_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </label>
+
+                {isFreeSticker(selectedSticker.id) && (
+                  <button
+                    type="button"
+                    className="studio__del"
+                    onClick={() => removeSticker(selectedSticker.id)}
+                  >
+                    删除这张
+                  </button>
+                )}
               </div>
             )}
 
@@ -314,6 +405,17 @@ export default function EditorPanel() {
                     >
                       {visible ? '显示中' : '已隐藏'}
                     </button>
+                    {isFreeSticker(s.id) && (
+                      <button
+                        type="button"
+                        className="studio__del studio__del--icon"
+                        aria-label={`删除 ${s.note ?? s.id}`}
+                        title="删除这张"
+                        onClick={() => removeSticker(s.id)}
+                      >
+                        删
+                      </button>
+                    )}
                   </li>
                 )
               })}
