@@ -20,10 +20,13 @@ import {
   useProfile,
   useProps,
   useSelection,
+  useTab,
+  useVersions,
   type PartKey,
   type Profile,
   type PropKind,
   type Sticker,
+  type StudioTab,
 } from './editorStore'
 import { THEMES } from '../scene/themes'
 import './editor.css'
@@ -137,8 +140,6 @@ function download(name: string, text: string) {
   URL.revokeObjectURL(url)
 }
 
-type Tab = 'color' | 'sticker' | 'text' | 'export'
-
 export default function EditorPanel() {
   const editMode = useEditMode()
   const draft = useEditorStore((s) => s.draft)
@@ -156,24 +157,43 @@ export default function EditorPanel() {
   const reset = useEditorStore((s) => s.reset)
   const hasDraft = useEditorStore((s) => s.hasDraft)
   const props = useProps()
+  const resetTheme = useEditorStore((s) => s.resetTheme)
+  const saveVersion = useEditorStore((s) => s.saveVersion)
+  const loadVersion = useEditorStore((s) => s.loadVersion)
+  const deleteVersion = useEditorStore((s) => s.deleteVersion)
+  const versions = useVersions()
+  const tab = useTab()
+  const setTab = useEditorStore((s) => s.setTab)
 
-  const [tab, setTab] = useState<Tab>('color')
   // 面板收起只是「暂时让开视线」，面板太宽会挡住右侧两联柜
   const [min, setMin] = useState(false)
+  const [versionName, setVersionName] = useState('')
   const profile = useProfile()
 
   const usingKit = draft.stickers.some((s) => s.id.startsWith('kit-'))
 
-  // 在场景里点了什么，就把面板切到对应的页签
+  // 在场景里点了什么，就把面板切到对应的页签。
+  // 取消选中（null）时不动页签，免得点空白后跳来跳去。
   useEffect(() => {
     if (!selection) return
     setTab(selection.kind === 'part' ? 'color' : 'sticker')
-  }, [selection])
+  }, [selection, setTab])
 
   const selectedSticker = useMemo(
     () => (selection?.kind === 'sticker' ? draft.stickers.find((s) => s.id === selection.id) : null),
     [selection, draft.stickers],
   )
+
+  // 顶部状态条：清楚显示「正在编辑什么」，并提供一键取消选中
+  const selectionLabel = (() => {
+    if (!selection) return null
+    if (selection.kind === 'part') return `柜体部件 · ${PART_LABEL[selection.key]}`
+    if (selection.kind === 'sticker') {
+      const s = draft.stickers.find((x) => x.id === selection.id)
+      return `贴纸 · ${s?.note ?? s?.id ?? selection.id}`
+    }
+    return `实体 · ${PROP_LABEL[selection.key]}`
+  })()
 
   if (!editMode) return null
 
@@ -215,7 +235,7 @@ export default function EditorPanel() {
             ['sticker', '贴纸'],
             ['text', '文案'],
             ['export', '导出'],
-          ] as [Tab, string][]
+          ] as [StudioTab, string][]
         ).map(([id, label]) => (
           <button
             key={id}
@@ -230,6 +250,17 @@ export default function EditorPanel() {
           </button>
         ))}
       </nav>
+
+      {selectionLabel && (
+        <div className="studio__editing">
+          <span>
+            正在编辑：<b>{selectionLabel}</b>
+          </span>
+          <button type="button" onClick={() => select(null)}>
+            取消选中
+          </button>
+        </div>
+      )}
 
       <div className="studio__body">
         {tab === 'color' && (
@@ -252,6 +283,12 @@ export default function EditorPanel() {
                   {t.label}
                 </button>
               ))}
+            </div>
+
+            <div className="studio__themeBar">
+              <button type="button" className="studio__btn studio__btn--ghost" onClick={resetTheme}>
+                恢复「{THEMES[draft.themeId]?.label ?? '当前主题'}」默认配色
+              </button>
             </div>
 
             <ul className="studio__list">
@@ -290,6 +327,84 @@ export default function EditorPanel() {
             <p className="studio__hint">
               从素材库点一张，再点柜门想贴的位置；贴上后可直接拖动、用下面的滑杆微调。
             </p>
+
+            {/* 选中贴纸的微调置顶：不用滚到列表底下 */}
+            {selectedSticker && (
+              <div className="studio__detail studio__detail--top">
+                <b className="studio__detailTitle">{selectedSticker.note ?? selectedSticker.id}</b>
+
+                {(
+                  [
+                    ['left', '左右位置', 0, 1, 0.005],
+                    ['top', '上下位置', 0, 1, 0.005],
+                    ['width', '宽度', 0.05, 0.6, 0.005],
+                    ['rot', '旋转角度', -30, 30, 1],
+                  ] as [keyof Sticker, string, number, number, number][]
+                ).map(([key, label, min, max, step]) => (
+                  <label key={key} className="studio__range">
+                    <span>
+                      {label}
+                      <em>{Number(selectedSticker[key] ?? 0).toFixed(key === 'rot' ? 0 : 3)}</em>
+                    </span>
+                    <input
+                      type="range"
+                      min={min}
+                      max={max}
+                      step={step}
+                      value={Number(selectedSticker[key] ?? 0)}
+                      onChange={(e) =>
+                        patchSticker(selectedSticker.id, {
+                          [key]: Number(e.target.value),
+                        } as Partial<Sticker>)
+                      }
+                    />
+                  </label>
+                ))}
+
+                <label className="studio__select">
+                  <span>换成哪张贴纸</span>
+                  <select
+                    value={[...KIT_MATERIALS, ...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
+                    onChange={(e) =>
+                      patchSticker(selectedSticker.id, { url: e.target.value })
+                    }
+                  >
+                    <option value="">（自定义素材）</option>
+                    <optgroup label="整套剪贴">
+                      {KIT_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="新贴纸">
+                      {NEW_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="原贴纸">
+                      {OLD_MATERIALS.map((m) => (
+                        <option key={m.url} value={m.url}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+
+                {isFreeSticker(selectedSticker.id) && (
+                  <button
+                    type="button"
+                    className="studio__del"
+                    onClick={() => removeSticker(selectedSticker.id)}
+                  >
+                    删除这张
+                  </button>
+                )}
+              </div>
+            )}
 
             {/* 整套一键替换：把审核通过的这套剪贴整组换上门，再点切回原版 */}
             <div className="studio__kit">
@@ -376,83 +491,6 @@ export default function EditorPanel() {
                 <button type="button" onClick={() => setPending(null)}>
                   取消
                 </button>
-              </div>
-            )}
-
-            {selectedSticker && (
-              <div className="studio__detail">
-                <b className="studio__detailTitle">{selectedSticker.note ?? selectedSticker.id}</b>
-
-                {(
-                  [
-                    ['left', '左右位置', 0, 1, 0.005],
-                    ['top', '上下位置', 0, 1, 0.005],
-                    ['width', '宽度', 0.05, 0.5, 0.005],
-                    ['rot', '旋转角度', -15, 15, 1],
-                  ] as [keyof Sticker, string, number, number, number][]
-                ).map(([key, label, min, max, step]) => (
-                  <label key={key} className="studio__range">
-                    <span>
-                      {label}
-                      <em>{Number(selectedSticker[key] ?? 0).toFixed(key === 'rot' ? 0 : 3)}</em>
-                    </span>
-                    <input
-                      type="range"
-                      min={min}
-                      max={max}
-                      step={step}
-                      value={Number(selectedSticker[key] ?? 0)}
-                      onChange={(e) =>
-                        patchSticker(selectedSticker.id, {
-                          [key]: Number(e.target.value),
-                        } as Partial<Sticker>)
-                      }
-                    />
-                  </label>
-                ))}
-
-                <label className="studio__select">
-                  <span>换成哪张贴纸</span>
-                  <select
-                    value={[...KIT_MATERIALS, ...NEW_MATERIALS, ...OLD_MATERIALS].find((m) => m.url === selectedSticker.url)?.url ?? ''}
-                    onChange={(e) =>
-                      patchSticker(selectedSticker.id, { url: e.target.value })
-                    }
-                  >
-                    <option value="">（自定义素材）</option>
-                    <optgroup label="整套剪贴">
-                      {KIT_MATERIALS.map((m) => (
-                        <option key={m.url} value={m.url}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="新贴纸">
-                      {NEW_MATERIALS.map((m) => (
-                        <option key={m.url} value={m.url}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="原贴纸">
-                      {OLD_MATERIALS.map((m) => (
-                        <option key={m.url} value={m.url}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </label>
-
-                {isFreeSticker(selectedSticker.id) && (
-                  <button
-                    type="button"
-                    className="studio__del"
-                    onClick={() => removeSticker(selectedSticker.id)}
-                  >
-                    删除这张
-                  </button>
-                )}
               </div>
             )}
 
@@ -575,6 +613,66 @@ export default function EditorPanel() {
               导出后把四个文件覆盖到 <code>locker-folio/src/content/</code>，
               再跑一次构建就是线上内容。props.json 存的是拍立得 / 海报的大小角度。
             </p>
+
+            {/* 版本快照：把配色 + 贴纸 + 实体 + 文案整套存起来，随时切换/恢复 */}
+            <div className="studio__versions">
+              <div className="studio__libTitle">我的版本（整套存档）</div>
+              <p className="studio__hint studio__hint--tight">
+                改到满意的样子就存一版，之后可以一键切回来。存在这台浏览器里，不会动线上文件。
+              </p>
+              <div className="studio__versionNew">
+                <input
+                  type="text"
+                  placeholder="版本名，如「薄荷+原贴纸」"
+                  value={versionName}
+                  onChange={(e) => setVersionName(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="studio__btn"
+                  onClick={() => {
+                    saveVersion(versionName)
+                    setVersionName('')
+                  }}
+                >
+                  存为版本
+                </button>
+              </div>
+              {versions.length === 0 ? (
+                <p className="studio__note">还没有存档。上面输入名字点「存为版本」。</p>
+              ) : (
+                <ul className="studio__versionList">
+                  {versions.map((v) => (
+                    <li key={v.id} className="studio__versionRow">
+                      <div className="studio__versionMeta">
+                        <b>{v.name}</b>
+                        <small>
+                          {THEMES[v.draft.themeId]?.label ?? v.draft.themeId} ·{' '}
+                          {new Date(v.at).toLocaleString('zh-CN', {
+                            month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+                          })}
+                        </small>
+                      </div>
+                      <button type="button" className="studio__btn" onClick={() => loadVersion(v.id)}>
+                        恢复
+                      </button>
+                      <button
+                        type="button"
+                        className="studio__del studio__del--icon"
+                        aria-label={`删除 ${v.name}`}
+                        title="删除这个版本"
+                        onClick={() => {
+                          if (confirm(`删除版本「${v.name}」？`)) deleteVersion(v.id)
+                        }}
+                      >
+                        删
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
             <div className="studio__exports">
               {exportFiles().map((f) => (
                 <button

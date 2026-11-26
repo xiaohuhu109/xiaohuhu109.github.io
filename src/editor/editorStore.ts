@@ -76,6 +76,17 @@ export type Selection =
   | { kind: 'sticker'; id: string }
   | { kind: 'prop'; key: PropKind }
 
+/** 工作台页签。提到 store 里，场景层才知道当前该不该响应柜体部件点选。 */
+export type StudioTab = 'color' | 'sticker' | 'text' | 'export'
+
+/** 一份整套快照（配色 + 贴纸 + 实体 + 文案），用户手动存的版本 */
+export type Version = {
+  id: string
+  name: string
+  at: number
+  draft: Draft
+}
+
 type Draft = {
   themeId: string
   palette: Palette
@@ -89,6 +100,7 @@ export const EDIT_MODE =
   typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('edit')
 
 const STORAGE_KEY = 'locker-studio-v1'
+const VERSIONS_KEY = 'locker-studio-versions-v1'
 
 const PROFILE_KEYS: (keyof Profile)[] = [
   '姓名',
@@ -170,10 +182,34 @@ function persist(draft: Draft) {
   }
 }
 
+function loadVersions(): Version[] {
+  if (!EDIT_MODE || typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(VERSIONS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function persistVersions(versions: Version[]) {
+  if (!EDIT_MODE) return
+  try {
+    localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions))
+  } catch {
+    // 忽略
+  }
+}
+
 type EditorStore = {
   editMode: boolean
   draft: Draft
   selection: Selection
+  /** 当前页签，场景层据此决定「点柜体」算不算选中 */
+  tab: StudioTab
+  /** 用户手动存的整套版本快照 */
+  versions: Version[]
   /** 打开时草稿区是否有东西（用来提示「有未导出的改动」） */
   hasDraft: boolean
   /**
@@ -193,9 +229,17 @@ type EditorStore = {
   pendingSticker: { url: string; note: string } | null
 
   select: (s: Selection) => void
+  setTab: (t: StudioTab) => void
   setPendingSticker: (p: { url: string; note: string } | null) => void
   setColor: (key: PartKey, hex: string) => void
   usePreset: (id: string) => void
+  /** 把当前主题的 11 个部件颜色恢复到该主题的出厂默认值 */
+  resetTheme: () => void
+  /** 存一份整套快照为版本；返回新版本 id */
+  saveVersion: (name: string) => string
+  /** 载入某个版本（当前草稿会被它覆盖） */
+  loadVersion: (id: string) => void
+  deleteVersion: (id: string) => void
   patchSticker: (id: string, patch: Partial<Sticker>) => void
   moveSticker: (id: string, left: number, top: number) => void
   /** 从素材库贴一张新的到门上；返回新 id，调用方顺便选中它 */
@@ -239,31 +283,40 @@ export const NEW_STICKER_DEFAULT_WIDTH: Record<string, number> = {
  * 「整套一键替换」：现代潮流剪贴这套 12 张在门内侧的排布。
  *
  * 坐标沿用 stickers.json 的口径（left/top 为左上角占门面比例，width 占门宽）。
- * 上下分区、错落摆放，密度和原版接近；换上后每张仍可单独拖、改大小角度。
+ * 刻意照原版的错落节奏排：顶部一横排标语/焦点、中段疏密相间、下半区再铺一层，
+ * 大小与角度都有变化，避免均匀网格那种呆板。换上后每张仍可单独拖、改大小角度。
  */
 export const STICKER_KIT: Sticker[] = [
-  { id: 'kit-cassette', note: '磁带', url: '/assets/obj2/cp-cassette.webp', left: 0.06, top: 0.08, width: 0.3, rot: -3, on: true },
-  { id: 'kit-stars', note: '星星', url: '/assets/obj2/cp-stars.webp', left: 0.7, top: 0.07, width: 0.22, rot: 4, on: true },
-  { id: 'kit-phone', note: '电话', url: '/assets/obj2/cp-phone.webp', left: 0.4, top: 0.1, width: 0.26, rot: 2, on: true },
-  { id: 'kit-sign', note: '路标', url: '/assets/obj2/cp-sign.webp', left: 0.05, top: 0.3, width: 0.26, rot: -5, on: true },
-  { id: 'kit-love', note: 'love', url: '/assets/obj2/cp-love.webp', left: 0.72, top: 0.3, width: 0.22, rot: 6, on: true },
-  { id: 'kit-envelope', note: '信封', url: '/assets/obj2/cp-envelope.webp', left: 0.36, top: 0.35, width: 0.24, rot: -2, on: true },
-  { id: 'kit-film', note: '胶片', url: '/assets/obj2/cp-film.webp', left: 0.08, top: 0.53, width: 0.24, rot: 3, on: true },
-  { id: 'kit-darling', note: 'DARLING', url: '/assets/obj2/cp-darling.webp', left: 0.68, top: 0.52, width: 0.24, rot: -4, on: true },
-  { id: 'kit-flower', note: '花束', url: '/assets/obj2/cp-flower.webp', left: 0.39, top: 0.58, width: 0.24, rot: 2, on: true },
-  { id: 'kit-oldsoul', note: '文字卡', url: '/assets/obj2/cp-oldsoul.webp', left: 0.06, top: 0.76, width: 0.22, rot: -3, on: true },
-  { id: 'kit-parcel', note: '包裹', url: '/assets/obj2/cp-parcel.webp', left: 0.4, top: 0.8, width: 0.24, rot: 4, on: true },
-  { id: 'kit-stamps', note: '邮票', url: '/assets/obj2/cp-stamps.webp', left: 0.71, top: 0.78, width: 0.22, rot: -5, on: true },
+  // ── 顶部横带：两条标语式的焦点，一左一右 ──
+  { id: 'kit-cassette', note: '磁带', url: '/assets/obj2/cp-cassette.webp', left: 0.05, top: 0.06, width: 0.36, rot: -5, on: true },
+  { id: 'kit-stars', note: '星星', url: '/assets/obj2/cp-stars.webp', left: 0.74, top: 0.07, width: 0.2, rot: 8, on: true },
+  { id: 'kit-sign', note: '路标', url: '/assets/obj2/cp-sign.webp', left: 0.66, top: 0.2, width: 0.28, rot: -6, on: true },
+  // ── 中上：电话偏左，love 小标点缀 ──
+  { id: 'kit-phone', note: '电话', url: '/assets/obj2/cp-phone.webp', left: 0.08, top: 0.25, width: 0.3, rot: 4, on: true },
+  { id: 'kit-love', note: 'love', url: '/assets/obj2/cp-love.webp', left: 0.7, top: 0.34, width: 0.2, rot: -9, on: true },
+  // ── 中部焦点：花束做大，DARLING 侧贴 ──
+  { id: 'kit-flower', note: '花束', url: '/assets/obj2/cp-flower.webp', left: 0.34, top: 0.34, width: 0.3, rot: 2, on: true },
+  { id: 'kit-darling', note: 'DARLING', url: '/assets/obj2/cp-darling.webp', left: 0.05, top: 0.47, width: 0.27, rot: -3, on: true },
+  { id: 'kit-film', note: '胶片', url: '/assets/obj2/cp-film.webp', left: 0.63, top: 0.48, width: 0.26, rot: 6, on: true },
+  // ── 中下：信封偏中，文字卡错开 ──
+  { id: 'kit-envelope', note: '信封', url: '/assets/obj2/cp-envelope.webp', left: 0.3, top: 0.55, width: 0.28, rot: -4, on: true },
+  { id: 'kit-oldsoul', note: '文字卡', url: '/assets/obj2/cp-oldsoul.webp', left: 0.06, top: 0.68, width: 0.28, rot: 5, on: true },
+  // ── 底部：包裹收尾，邮票小点缀 ──
+  { id: 'kit-parcel', note: '包裹', url: '/assets/obj2/cp-parcel.webp', left: 0.55, top: 0.7, width: 0.3, rot: -3, on: true },
+  { id: 'kit-stamps', note: '邮票', url: '/assets/obj2/cp-stamps.webp', left: 0.72, top: 0.83, width: 0.2, rot: 7, on: true },
 ]
 
 export const useEditorStore = create<EditorStore>((set) => ({
   editMode: EDIT_MODE,
   draft: initialDraft(),
   selection: null,
+  tab: 'color',
+  versions: loadVersions(),
   hasDraft: EDIT_MODE && typeof localStorage !== 'undefined' && !!localStorage.getItem(STORAGE_KEY),
   stickerTapAt: 0,
   pendingSticker: null,
 
+  setTab: (t) => set({ tab: t }),
   setPendingSticker: (p) => set({ pendingSticker: p }),
 
   select: (s) =>
@@ -291,6 +344,45 @@ export const useEditorStore = create<EditorStore>((set) => ({
       }
       persist(draft)
       return { draft, hasDraft: true }
+    }),
+
+  resetTheme: () =>
+    set((st) => {
+      const base = THEMES[st.draft.themeId]?.palette ?? THEMES[DEFAULT_THEME].palette
+      const draft = { ...st.draft, palette: { ...base } }
+      persist(draft)
+      return { draft, hasDraft: true }
+    }),
+
+  saveVersion: (name) => {
+    const id = `v-${Date.now().toString(36)}`
+    const st = useEditorStore.getState()
+    const version: Version = {
+      id,
+      name: name.trim() || `版本 ${st.versions.length + 1}`,
+      at: Date.now(),
+      draft: clone(st.draft),
+    }
+    const versions = [version, ...st.versions]
+    persistVersions(versions)
+    set({ versions })
+    return id
+  },
+
+  loadVersion: (id) =>
+    set((st) => {
+      const version = st.versions.find((v) => v.id === id)
+      if (!version) return st
+      const draft = clone(version.draft)
+      persist(draft)
+      return { draft, selection: null, hasDraft: true }
+    }),
+
+  deleteVersion: (id) =>
+    set((st) => {
+      const versions = st.versions.filter((v) => v.id !== id)
+      persistVersions(versions)
+      return { versions }
     }),
 
   patchSticker: (id, patch) =>
@@ -416,6 +508,8 @@ export const usePalette = () => useEditorStore((s) => s.draft.palette)
 export const useEditMode = () => useEditorStore((s) => s.editMode)
 export const useSelection = () => useEditorStore((s) => s.selection)
 export const useSelect = () => useEditorStore((s) => s.select)
+export const useTab = () => useEditorStore((s) => s.tab)
+export const useVersions = () => useEditorStore((s) => s.versions)
 export const useStickers = () => useEditorStore((s) => s.draft.stickers)
 export const useProps = () => useEditorStore((s) => s.draft.props)
 export const useProfile = () => useEditorStore((s) => s.draft.profile)

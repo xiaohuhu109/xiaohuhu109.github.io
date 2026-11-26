@@ -30,7 +30,6 @@ import {
   FindAWordBoardModel,
   GuitarModel,
   IdCardModel,
-  POLAROID_CROPS,
   PolaroidCardModel,
   PosterCardModel,
   SelectedWorkModel,
@@ -150,7 +149,7 @@ const ID_CARD: PropSpec = {
 
 const DOOR4_PHOTO_FRIENDS: PropSpec = {
   name: 'Prop_Door04_PhotoFriends',
-  url: '/assets/obj2/polaroids.webp',
+  url: '/assets/obj2/polaroid-sea.webp',
   at: [0, 0, 0],
   width: 0.36,
   from: { dz: -0.05, scale: 0.9 },
@@ -490,8 +489,8 @@ export function DoorFourMountedProps() {
       >
         <PolaroidCardModel
           name="Polaroid_Friends"
-          crop={POLAROID_CROPS.friends}
-          size={[0.36, 0.31]}
+          url="/assets/obj2/polaroid-sea.webp"
+          size={[0.34, 0.366]}
         />
       </PhysicalItem>
 
@@ -508,8 +507,8 @@ export function DoorFourMountedProps() {
       >
         <PolaroidCardModel
           name="Polaroid_Beach"
-          crop={POLAROID_CROPS.beach}
-          size={[0.33, 0.36]}
+          url="/assets/obj2/polaroid-coffee.webp"
+          size={[0.33, 0.368]}
         />
       </PhysicalItem>
 
@@ -526,8 +525,8 @@ export function DoorFourMountedProps() {
       >
         <PolaroidCardModel
           name="Polaroid_Camera"
-          crop={POLAROID_CROPS.camera}
-          size={[0.34, 0.37]}
+          url="/assets/obj2/polaroid-flower.webp"
+          size={[0.33, 0.377]}
         />
       </PhysicalItem>
     </>

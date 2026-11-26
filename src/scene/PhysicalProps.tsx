@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import {
   CanvasTexture,
   ClampToEdgeWrapping,
+  DoubleSide,
   ExtrudeGeometry,
   Quaternion,
   Shape,
@@ -878,8 +879,6 @@ export function PosterCardModel({
   )
 }
 
-const POLAROID_SOURCE_SIZE = [752, 704] as const
-
 /** Pixel rectangle in an unmodified source image, measured from its top-left. */
 export type PixelCrop = Readonly<{
   x: number
@@ -918,81 +917,41 @@ function useCroppedTexture(
 }
 
 /**
- * Real photograph regions inside the supplied three-card composite.
+ * 一张独立可拖动的拍立得。
  *
- * These rectangles deliberately stop inside each printed image window instead of
- * sampling the baked white frames/shadows.  The frame and its contact shadow are
- * recreated by geometry below, so every card can move independently without a
- * fragment of either neighbouring card travelling with it.
- */
-/**
- * 三张独立拍立得的照片窗口，量自 polaroids-new.webp（海边/咖啡/花束那套，
- * 752×704）。矩形只取照片画面、不取白框和胶带 —— 卡框与接触阴影由几何体重建，
- * 这样每张卡能独立拖动而不带走邻卡的碎片。
- */
-export const POLAROID_CROPS = {
-  friends: { x: 284, y: 74, width: 201, height: 193 }, // 海边·纸船
-  beach: { x: 116, y: 358, width: 183, height: 181 }, // 咖啡·绿植
-  camera: { x: 490, y: 402, width: 158, height: 189 }, // 花束·花瓶
-} as const satisfies Record<string, PixelCrop>
-
-/**
- * One independently movable, full-thickness Polaroid card.
- *
- * `size` is the real card body's width/height.  The source crop is fitted inside
- * its photo window with the crop's native aspect ratio; any spare room remains
- * white border instead of distorting the supplied photograph.
+ * 整卡（米色不规则边框 + 半透明胶带 + 完整照片）直接来自一张透明底贴图，
+ * 不再用几何体重建方正白框 —— 那样白边厚、照片还被裁掉一截。
+ * alphaTest 让阴影跟着不规则边缘走，透明区不投影。
  */
 export function PolaroidCardModel({
   name,
-  crop,
+  url,
   size,
 }: {
   name: string
-  crop: PixelCrop
+  url: string
   size: readonly [width: number, height: number]
 }) {
-  const texture = useCroppedTexture('/assets/obj2/polaroids-new.webp', POLAROID_SOURCE_SIZE, crop)
+  const texture = useTexture(url)
+  useMemo(() => configurePaperTexture(texture), [texture])
   const [cardWidth, cardHeight] = size
-  const sourceAspect = crop.width / crop.height
-  const maxPhotoWidth = cardWidth - 0.046
-  const maxPhotoHeight = cardHeight - 0.084
-  const photoWidth = Math.min(maxPhotoWidth, maxPhotoHeight * sourceAspect)
-  const photoHeight = photoWidth / sourceAspect
-  const photoY = cardHeight / 2 - 0.023 - photoHeight / 2
 
   return (
-    <group name={`${name}_Model`}>
-      <RoundedPart
-        name={`${name}_Magnet`}
-        size={[0.082, 0.082, 0.012]}
-        at={[0, 0.02, 0.006]}
-        color="#87949a"
-        radius={0.028}
-        roughness={0.38}
-        metalness={0.5}
-      />
-      <RoundedPart
-        name={`${name}_Back`}
-        size={[cardWidth, cardHeight, 0.024]}
-        at={[0, 0, 0.019]}
-        color="#fffdf7"
-        radius={0.014}
+    <mesh
+      {...SHADOWS}
+      name={`${name}_FullCard`}
+      position={[0, 0, 0.02]}
+    >
+      <planeGeometry args={[cardWidth, cardHeight]} />
+      <meshStandardMaterial
+        map={texture}
+        transparent
+        alphaTest={0.04}
         roughness={0.94}
+        metalness={0}
+        side={DoubleSide}
       />
-      <RoundedPart
-        name={`${name}_PhotoBed`}
-        size={[photoWidth + 0.008, photoHeight + 0.008, 0.006]}
-        at={[0, photoY, 0.034]}
-        color="#eee8dc"
-        radius={0.006}
-        roughness={0.95}
-      />
-      <mesh {...SHADOWS} name={`${name}_Print`} position={[0, photoY, 0.038]}>
-        <planeGeometry args={[photoWidth, photoHeight]} />
-        <meshStandardMaterial map={texture} roughness={0.95} metalness={0} />
-      </mesh>
-    </group>
+    </mesh>
   )
 }
 

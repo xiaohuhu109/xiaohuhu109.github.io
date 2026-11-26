@@ -68,19 +68,31 @@ function usePartPick(): (key: PartKey) => {
 } {
   const edit = useEditMode()
   const select = useSelect()
+  // 只在「配色」页签点柜体才算选中部件；看贴纸/文案时点门面一律忽略，
+  // 免得被抢走选择、面板还自动跳回配色页。
+  const tab = useEditorStore((s) => s.tab)
   return (key) =>
     edit
       ? {
           onClick: (e) => {
             /*
-             * 这一击刚被贴纸接过就别再抢回选择。
+             * 这一击刚被贴纸接过就别再动选择。
              *
              * 点贴纸时事件顺序是 pointerup（贴纸 tap，选中贴纸）→ click
              * （射线继续打到贴纸背后的门板）。两个事件彼此独立，
              * R3F 的 stopPropagation 拦不住 click，所以用时间闸门判断：
-             * 400ms 内有一次贴纸选中，就把这一下门板 click 让过去。
+             * 400ms 内有一次贴纸选中 / 放置，就把这一下门板 click 让过去。
              */
             if (performance.now() - useEditorStore.getState().stickerTapAt < 400) return
+            /*
+             * 配色页点柜体 = 选中部件去改色；其它页签点柜体 = 取消选中。
+             * 柜墙铺满画幅、几乎没有真正的「空白」，所以取消不能只靠
+             * Canvas 的 onPointerMissed —— 贴在门上点一下就该清掉高亮。
+             */
+            if (tab !== 'color') {
+              select(null)
+              return
+            }
             e.stopPropagation()
             select({ kind: 'part', key })
           },

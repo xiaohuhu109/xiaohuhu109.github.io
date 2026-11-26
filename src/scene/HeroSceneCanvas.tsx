@@ -112,6 +112,16 @@ export default function HeroSceneCanvas() {
         frameloop={caps.animating ? 'always' : 'demand'}
         shadows
         dpr={[1, 1.75]}
+        /*
+         * 编辑模式下点场景空白 = 取消当前选中。
+         * 之前没有这条，selection 一旦选中门面就永远清不掉，
+         * 门面一直高亮、面板一直停在配色页。
+         */
+        onPointerMissed={() => {
+          if (useEditorStore.getState().editMode) {
+            useEditorStore.getState().select(null)
+          }
+        }}
         gl={{
           antialias: true,
           alpha: true,
