@@ -291,6 +291,120 @@ function bestBin(boxes) {
   return best
 }
 
+/* ── 贴纸白边 ────────────────────────────────────────────────
+ * 实体贴纸都有一圈白色底衬（贴纸被裁切后露出的那层白）。原版 stk1-11 的白边
+ * 已经烘死在图里、四周贴边没有余量，所以这里只给「素材自带透明留白」的那批补：
+ * 生成图抠出来的 cp-*、早期 nz-*、以及工作台上传的 up-*。
+ *
+ * 做法：对 alpha 做一次 chamfer 距离变换，得到每个透明像素离实心主体多远；
+ * 距离 ≤ r 的透明区填白，最外 1.5px 淡出，形成「淡白边」。
+ *
+ * 三个刻意的选择：
+ *   · **只在素材自带的留白里生长**，不做 extend —— 图集尺寸和 UV 全不变，
+ *     不会因为加了白边就重排、也不会让贴纸在门上的位置悄悄偏移。
+ *   · **不动原图的抗锯齿边**（alpha ≥ 60 的像素跳过），否则主体轮廓会糊成白雾。
+ *   · 宽度按入集后的实际像素算，大贴纸小贴纸的白边视觉宽度才一致。
+ */
+const WHITE_EDGE_RATIO = 0.032
+const WHITE_EDGE_MAX = 12
+/** 满版矩形印刷品不加（加了也只是四条直线） */
+const WHITE_EDGE_SKIP = new Set(['/assets/obj2/nz-poster.webp'])
+
+function needsWhiteEdge(url) {
+  if (WHITE_EDGE_SKIP.has(url)) return false
+  if (BLEND_URLS.has(url)) return false
+  return (
+    url.startsWith('/assets/obj2/cp-') ||
+    url.startsWith('/assets/obj2/nz-') ||
+    url.startsWith('/assets/obj2/up-')
+  )
+}
+
+/**
+ * 描白边（原地改 data）。
+ * chamfer 3-4 距离：正交一步记 3、对角一步记 4，除以 3 就是近似欧氏距离。
+ */
+function addWhiteEdge(data, w, h) {
+  const r = Math.max(2, Math.min(WHITE_EDGE_MAX, Math.round(Math.min(w, h) * WHITE_EDGE_RATIO)))
+  const n = w * h
+  const INF = 1 << 20
+  const SOLID = 130
+  const d = new Int32Array(n)
+  for (let i = 0; i < n; i += 1) d[i] = data[i * 4 + 3] >= SOLID ? 0 : INF
+
+  const O = 3
+  const G = 4
+  for (let y = 0; y < h; y += 1) {
+    const row = y * w
+    for (let x = 0; x < w; x += 1) {
+      const i = row + x
+      let v = d[i]
+      if (v === 0) continue
+      if (x > 0) {
+        const t = d[i - 1] + O
+        if (t < v) v = t
+      }
+      if (y > 0) {
+        const t = d[i - w] + O
+        if (t < v) v = t
+        if (x > 0) {
+          const q = d[i - w - 1] + G
+          if (q < v) v = q
+        }
+        if (x < w - 1) {
+          const q = d[i - w + 1] + G
+          if (q < v) v = q
+        }
+      }
+      d[i] = v
+    }
+  }
+  for (let y = h - 1; y >= 0; y -= 1) {
+    const row = y * w
+    for (let x = w - 1; x >= 0; x -= 1) {
+      const i = row + x
+      let v = d[i]
+      if (v === 0) continue
+      if (x < w - 1) {
+        const t = d[i + 1] + O
+        if (t < v) v = t
+      }
+      if (y < h - 1) {
+        const t = d[i + w] + O
+        if (t < v) v = t
+        if (x < w - 1) {
+          const q = d[i + w + 1] + G
+          if (q < v) v = q
+        }
+        if (x > 0) {
+          const q = d[i + w - 1] + G
+          if (q < v) v = q
+        }
+      }
+      d[i] = v
+    }
+  }
+
+  const limit = r * O
+  const fadeFrom = (r - 1.5) * O
+  let painted = 0
+  for (let i = 0; i < n; i += 1) {
+    const dd = d[i]
+    if (dd === 0 || dd > limit) continue
+    const o = i * 4
+    // 主体自己的抗锯齿边不动，白边只长在真正透明的地方
+    if (data[o + 3] >= 60) continue
+    const t = Math.min(1, Math.max(0, (dd - fadeFrom) / Math.max(1, limit - fadeFrom)))
+    const a = Math.round(248 - t * 96)
+    data[o] = 255
+    data[o + 1] = 255
+    data[o + 2] = 255
+    if (a > data[o + 3]) data[o + 3] = a
+    painted += 1
+  }
+  return { r, painted }
+}
+
 /** 把一块 RGBA 贴进画布，并把边缘 RGB 向外挤出 PAD 圈 */
 function blit(canvas, CW, src, sw, sh, ox, oy) {
   for (let y = 0; y < sh; y++) {
@@ -337,10 +451,12 @@ for (const m of MEMBERS) {
   const pipe = sharp(p).ensureAlpha()
   if (scale < 1) pipe.resize(tw, th, { kernel: 'lanczos3', fit: 'fill' })
   const { data, info } = await pipe.raw().toBuffer({ resolveWithObject: true })
+  const edge = needsWhiteEdge(m.url) ? addWhiteEdge(data, info.width, info.height) : null
   boxes.push({
     url: m.url,
     why: m.why,
     data,
+    edge,
     srcW: meta.width,
     srcH: meta.height,
     sw: info.width,
@@ -382,9 +498,10 @@ for (const b of placed.sort((a, z) => a.url.localeCompare(z.url))) {
     source: [b.srcW, b.srcH],
   }
   const tag = b.sw < b.srcW ? `缩 ${((b.sw / b.srcW) * 100).toFixed(0)}%` : '原分辨率'
+  const edge = b.edge ? `白边 ${b.edge.r}px` : ''
   console.log(
     `  ${b.url.replace('/assets/', '').padEnd(20)} ${String(b.srcW).padStart(4)}×${String(b.srcH).padEnd(4)} → ` +
-      `${String(b.sw).padStart(4)}×${String(b.sh).padEnd(4)} @ (${String(ox).padStart(4)},${String(oy).padStart(4)})  ${tag.padEnd(9)}${b.why}`,
+      `${String(b.sw).padStart(4)}×${String(b.sh).padEnd(4)} @ (${String(ox).padStart(4)},${String(oy).padStart(4)})  ${tag.padEnd(9)}${edge.padEnd(9)}${b.why}`,
   )
 }
 

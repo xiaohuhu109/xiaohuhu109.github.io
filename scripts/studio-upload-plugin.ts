@@ -19,10 +19,16 @@
  *      某个角上时取错），从四条边界向内 flood fill，颜色距离 ≤ 容差的连通区
  *      判为背景
  *   3. alpha 走一遍 3×3 均值当羽化，去掉硬边锯齿
- *   4. 按非透明像素外接框裁边（留 2px），宽度超过 MAX_W 的等比缩小
+ *   4. 按非透明像素外接框裁边，四周留 CROP_MARGIN 的透明余量（给贴纸白边
+ *      留生长空间，可以越出原图边界），宽度超过 MAX_W 的等比缩小
  *
- * 已知边界：只适用于**纯色/近纯色背景**的图（生成图、白底商品图、截图）。
- * 复杂照片背景抠不干净 —— 这种请直接在外部抠好、存透明 PNG 再上传。
+ * 模式（请求里的 mode）：
+ *   cut   —— 上面这套自动抠底，默认
+ *   whole —— 整张直接用，不抠不裁。图本身就是一张完整贴纸 / 插画，
+ *            或者背景太杂抠不干净时选这个
+ *
+ * 已知边界：自动抠底只适用于**纯色/近纯色背景**的图（生成图、白底商品图、截图）。
+ * 复杂照片请用 whole 模式，或先在外部抠好、存透明 PNG 再上传。
  * ========================================================================== */
 
 import { spawnSync } from 'node:child_process'
@@ -36,12 +42,28 @@ import type { Plugin } from 'vite'
 const MAX_W = 420
 /** 抠背景的颜色容差（RGB 欧氏距离）。生成图的背景很匀，26 够用又不吃到主体 */
 const TOLERANCE = 26
+/**
+ * 裁边时四周额外留的透明余量（原图像素）。
+ *
+ * 这不是随手加的边距：图集打包阶段要在这圈留白里长贴纸白边
+ * （pack-decals.mjs 的 addWhiteEdge）。留 2px 时白边根本没地方长，
+ * 上传的图贴到柜门上就像一张糊片；按 1024 宽缩到 420 算，28px → 约 11px 白边。
+ */
+const CROP_MARGIN = 28
 /** 素材目录（相对工程根） */
 const OBJ_DIR = 'public/assets/obj2'
 /** 上传清单：pack-decals.mjs 会读它，把上传素材一起并进图集 */
 const MANIFEST = 'scripts/assets/uploads.json'
 /** 单张图的大小上限 */
 const MAX_BYTES = 40 * 1024 * 1024
+
+/**
+ * 上传模式：
+ *   `cut`   —— 自动抠掉纯色背景（默认，适合生成图 / 白底商品图 / 截图）
+ *   `whole` —— 整张直接用，不抠也不裁（适合本身就是一张完整贴纸 / 插画的图，
+ *              以及背景太杂、抠不干净的照片）
+ */
+type UploadMode = 'cut' | 'whole'
 
 type UploadEntry = {
   url: string
@@ -51,6 +73,8 @@ type UploadEntry = {
   w: number
   h: number
   cut: boolean
+  /** 记录这次走的是哪条路，方便日后排查「为什么这张没有白边」 */
+  mode?: UploadMode
 }
 
 type Prepared = {
@@ -204,7 +228,28 @@ function feather(alpha: Uint8Array, w: number, h: number): Uint8Array {
   return out
 }
 
-async function prepareSticker(input: Buffer): Promise<Prepared> {
+/**
+ * 「整张直接用」：原图一字不动，只缩放到入集尺寸。
+ *
+ * 用在两种图：本身就是一张完整贴纸 / 插画的（不该被拆开、也不该被抠掉背景），
+ * 以及背景太杂、自动抠不干净的照片。有透明通道就保留，没有就是整块不透明。
+ */
+async function prepareWhole(input: Buffer): Promise<Prepared> {
+  const meta = await sharp(input).rotate().metadata()
+  const w = meta.width ?? 0
+  const h = meta.height ?? 0
+  if (w < 8 || h < 8) throw new Error('图片太小了（至少 8×8）')
+  const scale = Math.min(1, MAX_W / w)
+  const outW = Math.max(1, Math.round(w * scale))
+  const outH = Math.max(1, Math.round(h * scale))
+  let pipe = sharp(input).rotate().ensureAlpha()
+  if (scale < 1) pipe = pipe.resize(outW, outH, { kernel: 'lanczos3', fit: 'fill' })
+  const buffer = await pipe.webp({ quality: 92, alphaQuality: 100, effort: 5 }).toBuffer()
+  return { buffer, width: outW, height: outH, cut: false }
+}
+
+async function prepareSticker(input: Buffer, mode: UploadMode): Promise<Prepared> {
+  if (mode === 'whole') return prepareWhole(input)
   const { data, info } = await sharp(input)
     .rotate()
     .ensureAlpha()
@@ -235,7 +280,7 @@ async function prepareSticker(input: Buffer): Promise<Prepared> {
     alpha = feather(alpha, w, h)
   }
 
-  /* 非透明像素的外接框，留 2px 余量 —— 顺手当作裁边 */
+  /* 非透明像素的外接框 —— 顺手当作裁边 */
   let minX = w
   let minY = h
   let maxX = -1
@@ -252,23 +297,30 @@ async function prepareSticker(input: Buffer): Promise<Prepared> {
   }
   if (maxX < 0) throw new Error('抠完之后什么都没剩下')
 
-  const M = 2
-  minX = Math.max(0, minX - M)
-  minY = Math.max(0, minY - M)
-  maxX = Math.min(w - 1, maxX + M)
-  maxY = Math.min(h - 1, maxY + M)
-  const cw = maxX - minX + 1
-  const ch = maxY - minY + 1
+  /*
+   * 裁边窗口**允许越出原图边界**，越界处填透明。
+   * 这样即使主体紧贴原图边缘（自己抠好、裁得很紧的 PNG），也能凭空长出一圈
+   * 透明留白，给图集阶段的白边用 —— 否则那种图上传上来就是没白边的糊片。
+   */
+  const M = CROP_MARGIN
+  const x0 = minX - M
+  const y0 = minY - M
+  const cw = maxX - minX + 1 + M * 2
+  const ch = maxY - minY + 1 + M * 2
 
-  const rgba = Buffer.alloc(cw * ch * 4)
+  const rgba = Buffer.alloc(cw * ch * 4) // 全 0 = 全透明，越界部分就靠这个
   for (let y = 0; y < ch; y += 1) {
+    const sy = y0 + y
+    if (sy < 0 || sy >= h) continue
     for (let x = 0; x < cw; x += 1) {
-      const s = ((minY + y) * w + (minX + x)) * 4
+      const sx = x0 + x
+      if (sx < 0 || sx >= w) continue
+      const s = (sy * w + sx) * 4
       const d = (y * cw + x) * 4
       rgba[d] = data[s]
       rgba[d + 1] = data[s + 1]
       rgba[d + 2] = data[s + 2]
-      rgba[d + 3] = alpha[(minY + y) * w + (minX + x)]
+      rgba[d + 3] = alpha[sy * w + sx]
     }
   }
 
@@ -312,12 +364,13 @@ async function handleUpload(req: IncomingMessage, root: string, send: Send) {
     return send(413, { ok: false, error: e instanceof Error ? e.message : '读取上传内容失败' })
   }
 
-  let payload: { name?: string; data?: string }
+  let payload: { name?: string; data?: string; mode?: string }
   try {
-    payload = JSON.parse(raw) as { name?: string; data?: string }
+    payload = JSON.parse(raw) as { name?: string; data?: string; mode?: string }
   } catch {
     return send(400, { ok: false, error: '请求格式不对' })
   }
+  const mode: UploadMode = payload.mode === 'whole' ? 'whole' : 'cut'
 
   const m = /^data:image\/[a-z0-9.+-]+;base64,(.*)$/s.exec(payload.data ?? '')
   if (!m) return send(400, { ok: false, error: '只支持 PNG / JPG / WebP 图片' })
@@ -326,7 +379,7 @@ async function handleUpload(req: IncomingMessage, root: string, send: Send) {
 
   let prepared: Prepared
   try {
-    prepared = await prepareSticker(input)
+    prepared = await prepareSticker(input, mode)
   } catch (e) {
     return send(422, { ok: false, error: e instanceof Error ? e.message : '抠图失败' })
   }
@@ -351,6 +404,7 @@ async function handleUpload(req: IncomingMessage, root: string, send: Send) {
     w: prepared.width,
     h: prepared.height,
     cut: prepared.cut,
+    mode,
   }
   const list = [...readManifest(root), entry]
   try {

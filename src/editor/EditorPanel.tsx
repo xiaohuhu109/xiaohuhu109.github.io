@@ -12,7 +12,7 @@
  * 改完点导出，把三个 JSON 覆盖回 src/content/。没导出 = 线上什么都没变。
  * ========================================================================== */
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   exportFiles,
   useEditMode,
@@ -128,8 +128,6 @@ const OLD_MATERIALS: { url: string; label: string }[] = STICKER_SOURCES.map((s) 
   label: `${s}（原）`,
 }))
 
-const isFreeSticker = (id: string) => id.startsWith('free-')
-
 function download(name: string, text: string) {
   const blob = new Blob([text], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -168,6 +166,8 @@ export default function EditorPanel() {
   // 面板收起只是「暂时让开视线」，面板太宽会挡住右侧两联柜
   const [min, setMin] = useState(false)
   const [versionName, setVersionName] = useState('')
+  /** 面板滚动容器：选中贴纸时滚回顶部，让滑杆立刻可见 */
+  const bodyRef = useRef<HTMLDivElement>(null)
   const profile = useProfile()
 
   /*
@@ -179,6 +179,12 @@ export default function EditorPanel() {
   const uploadable = import.meta.env.DEV
   const [uploads, setUploads] = useState<{ url: string; label: string }[]>([])
   const [uploading, setUploading] = useState<string | null>(null)
+  /**
+   * 上传模式：
+   *   cut   —— 自动抠掉纯色背景（默认）
+   *   whole —— 整张直接用，不抠也不裁
+   */
+  const [uploadMode, setUploadMode] = useState<'cut' | 'whole'>('cut')
 
   useEffect(() => {
     if (!uploadable) return
@@ -197,7 +203,8 @@ export default function EditorPanel() {
   }, [uploadable])
 
   const uploadOne = async (file: File) => {
-    setUploading('正在抠图…')
+    const whole = uploadMode === 'whole'
+    setUploading(whole ? '正在导入…' : '正在抠图…')
     try {
       const data = await new Promise<string>((resolve, reject) => {
         const fr = new FileReader()
@@ -205,11 +212,11 @@ export default function EditorPanel() {
         fr.onerror = () => reject(new Error('这个文件读不出来'))
         fr.readAsDataURL(file)
       })
-      setUploading('抠图 + 重打图集（约 5–20 秒）…')
+      setUploading(whole ? '导入 + 重打图集（约 5–20 秒）…' : '抠图 + 重打图集（约 5–20 秒）…')
       const res = await fetch('/__studio/upload', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: file.name, data }),
+        body: JSON.stringify({ name: file.name, data, mode: uploadMode }),
       })
       const out = (await res.json()) as { ok?: boolean; label?: string; error?: string }
       if (!res.ok || !out.ok) throw new Error(out.error ?? '上传失败')
@@ -229,6 +236,14 @@ export default function EditorPanel() {
   useEffect(() => {
     if (!selection) return
     setTab(selection.kind === 'part' ? 'color' : 'sticker')
+    /*
+     * 选中贴纸 / 实体时把面板滚回顶部。
+     * 滑杆是「置顶」的，但面板可能正停在贴纸列表底部 —— 不滚回去的话
+     * 点了半天看不到滑杆，等于置顶白做。
+     */
+    if (selection.kind === 'sticker' || selection.kind === 'prop') {
+      bodyRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    }
   }, [selection, setTab])
 
   const selectedSticker = useMemo(
@@ -314,7 +329,7 @@ export default function EditorPanel() {
         </div>
       )}
 
-      <div className="studio__body">
+      <div className="studio__body" ref={bodyRef}>
         {tab === 'color' && (
           <>
             <p className="studio__hint">点场景里的柜体部件，或直接用下面的色板。</p>
@@ -463,15 +478,14 @@ export default function EditorPanel() {
                   </select>
                 </label>
 
-                {isFreeSticker(selectedSticker.id) && (
-                  <button
-                    type="button"
-                    className="studio__del"
-                    onClick={() => removeSticker(selectedSticker.id)}
-                  >
-                    删除这张
-                  </button>
-                )}
+                {/* 所有贴纸都能删（含原版）。删掉原版也不怕：点上面「切回原版」就回来了 */}
+                <button
+                  type="button"
+                  className="studio__del"
+                  onClick={() => removeSticker(selectedSticker.id)}
+                >
+                  删除这张
+                </button>
               </div>
             )}
 
@@ -555,12 +569,29 @@ export default function EditorPanel() {
               {/* 我的素材：上传即抠图入库 —— 图会写进 public/assets/obj2 并重打图集，
                   所以它跟着工程走、能反复用，不是只活在这一会儿的草稿 */}
               <div className="studio__upload">
-                <div className="studio__libTitle">我的素材 · 上传自动抠图</div>
+                <div className="studio__libTitle">我的素材 · 上传即入素材库</div>
                 {uploadable ? (
                   <>
+                    <div className="studio__modes">
+                      <button
+                        type="button"
+                        data-on={uploadMode === 'cut' ? '' : undefined}
+                        onClick={() => setUploadMode('cut')}
+                      >
+                        自动去背景
+                      </button>
+                      <button
+                        type="button"
+                        data-on={uploadMode === 'whole' ? '' : undefined}
+                        onClick={() => setUploadMode('whole')}
+                      >
+                        整张直接用
+                      </button>
+                    </div>
                     <p className="studio__hint studio__hint--tight">
-                      白底 / 纯色底的图片会自动抠成透明贴纸；自己抠好的透明 PNG 直接导入也一样，
-                      宽高比和大小都会被保留。
+                      {uploadMode === 'cut'
+                        ? '纯色底的图会自动抠成透明贴纸；自己抠好的透明 PNG 直接沿用。两种情况都会描一圈白边。'
+                        : '原图一字不动、只缩到合适尺寸。适合本身就是一整张贴纸 / 插画的图，或背景太杂抠不干净的图。'}
                     </p>
                     <label className="studio__drop" data-busy={uploading ? '' : undefined}>
                       <input
@@ -636,17 +667,16 @@ export default function EditorPanel() {
                     >
                       {visible ? '显示中' : '已隐藏'}
                     </button>
-                    {isFreeSticker(s.id) && (
-                      <button
-                        type="button"
-                        className="studio__del studio__del--icon"
-                        aria-label={`删除 ${s.note ?? s.id}`}
-                        title="删除这张"
-                        onClick={() => removeSticker(s.id)}
-                      >
-                        删
-                      </button>
-                    )}
+                    {/* 原版贴纸同样可删：它只是门上的装饰层，删了不影响门板实体和四个可点模块 */}
+                    <button
+                      type="button"
+                      className="studio__del studio__del--icon"
+                      aria-label={`删除 ${s.note ?? s.id}`}
+                      title="删除这张"
+                      onClick={() => removeSticker(s.id)}
+                    >
+                      删
+                    </button>
                   </li>
                 )
               })}
