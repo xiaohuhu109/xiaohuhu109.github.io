@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { PROJECTS } from '../../data/content'
+import { FOLDERS, PROJECTS } from '../../data/content'
 import { useStore } from '../../store'
 import BackToFolders from './BackToFolders'
 import CloseButton from '../overlays/CloseButton'
@@ -49,8 +49,50 @@ export default function ProjectDeck() {
   }, [p.id, setWorkView])
 
   return (
-    <div className="wv pd" ref={scroller}>
-      <div className="pd__bar">
+    <div className="wv pdshell">
+      {/* 左侧：迷你文件夹墙，点哪个切哪个；宽屏常驻，窄屏收起 */}
+      <aside className="pdside" aria-label="作品文件夹">
+        <div className="pdside__hd">
+          <span className="pdside__en">SELECTED WORK</span>
+          <span className="pdside__no">{String(PROJECTS.length).padStart(2, '0')}</span>
+        </div>
+        <div className="pdside__list">
+          {FOLDERS.map((f) => {
+            const i = PROJECTS.findIndex((p) => p.id === f.id)
+            if (i < 0) return null
+            return (
+              <button
+                type="button"
+                key={f.id}
+                className={'pdfold' + (i === idx ? ' is-on' : '')}
+                onClick={() => jump(i)}
+                aria-current={i === idx ? 'true' : undefined}
+                style={
+                  {
+                    '--bg': f.bg,
+                    '--fg': f.fg,
+                    '--cnfg': f.cnFg,
+                    '--rot': `${f.rot * 0.48}deg`,
+                    '--gap': `${i * 8}px`,
+                  } as React.CSSProperties
+                }
+              >
+                <span className="pdfold__en">
+                  {f.en.map((l) => (
+                    <span key={l}>{l}</span>
+                  ))}
+                </span>
+                <span className="pdfold__cn">{f.cn}</span>
+                <span className="pdfold__no">{PROJECTS[i].no}</span>
+              </button>
+            )
+          })}
+        </div>
+        <p className="pdside__hint">点文件夹切换作品</p>
+      </aside>
+
+      <div className="pd" ref={scroller}>
+        <div className="pd__bar">
         <BackToFolders />
         <div className="pd__barright">
           <span className="pd__barcount">
@@ -98,6 +140,7 @@ export default function ProjectDeck() {
 
         <p className="pd__hint">← → 方向键切换项目 · Esc 返回作品文件夹 · 截图可点开放大</p>
       </footer>
+      </div>
     </div>
   )
 }

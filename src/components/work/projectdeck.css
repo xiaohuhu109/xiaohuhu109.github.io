@@ -1,15 +1,180 @@
 /* ── 项目详情页 ──────────────────────────────────────────
    一个项目 = 一张可以往下读的「产品说明书」。
-   纸白底、薄荷绿作强调色，剩下的交给排版和留白。 */
+   左侧窄栏是五个迷你文件夹（点选切换），右侧约八成宽放详情。
+   舞台四周留边、半透明，柜体还能透出来，不再是满屏一张纸。 */
 
+.pdshell {
+  display: flex;
+  gap: 0;
+  padding: clamp(10px, 1.4vw, 22px);
+  background: rgba(238, 244, 238, 0.58);
+  backdrop-filter: blur(10px) saturate(0.94);
+}
+
+/* ── 左侧：迷你文件夹墙 ─────────────────────────────────── */
+.pdside {
+  flex: 0 0 clamp(160px, 18vw, 224px);
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 1.8vw, 24px) clamp(10px, 1.1vw, 16px) 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: linear-gradient(180deg, rgba(251, 253, 249, 0.94), rgba(241, 247, 241, 0.9));
+  border: 1px solid rgba(20, 22, 26, 0.08);
+  border-right: none;
+  border-radius: 18px 0 0 18px;
+  scrollbar-width: thin;
+}
+
+.pdside__hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 12px;
+  border-bottom: 1px solid rgba(20, 22, 26, 0.1);
+}
+
+.pdside__en {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: var(--ink-faint);
+}
+
+.pdside__no {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #7fb9a4;
+}
+
+.pdside__list {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(7px, 1vh, 11px);
+  margin-top: 2px;
+}
+
+.pdfold {
+  position: relative;
+  width: 100%;
+  min-height: clamp(62px, 8.4vh, 88px);
+  padding: 12px 10px 10px 14px;
+  text-align: left;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 8px 18px -12px rgba(30, 44, 70, 0.4), 0 1px 0 rgba(255, 255, 255, 0.5) inset;
+  transform: rotate(var(--rot));
+  transition: transform 0.42s var(--ease-out), box-shadow 0.42s var(--ease-out);
+  animation: pdfoldIn 0.46s var(--ease-out) backwards;
+  animation-delay: var(--gap);
+}
+
+@keyframes pdfoldIn {
+  from {
+    opacity: 0;
+    transform: rotate(var(--rot)) translateX(-12px);
+  }
+}
+
+.pdfold::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: -8px;
+  width: 34%;
+  height: 11px;
+  border-radius: 5px 5px 0 0;
+  background: var(--bg);
+  filter: brightness(0.94);
+}
+
+.pdfold:hover {
+  transform: rotate(0deg) translateX(4px);
+  box-shadow: 0 12px 22px -12px rgba(30, 44, 70, 0.5);
+}
+
+.pdfold.is-on {
+  transform: rotate(0deg) translateX(6px);
+  box-shadow: 0 0 0 2px #2f6b57, 0 14px 26px -14px rgba(30, 44, 70, 0.55);
+}
+
+.pdfold.is-on::after {
+  content: '';
+  position: absolute;
+  right: -11px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 8px solid #2f6b57;
+  transform: translateY(-50%);
+}
+
+.pdfold__en {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--font-black);
+  font-size: clamp(13px, 1.22vw, 18px);
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+  transform: skewX(-10deg);
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.12);
+}
+
+.pdfold__cn {
+  display: block;
+  margin-top: 7px;
+  font-family: var(--font-cn);
+  font-size: clamp(10px, 0.78vw, 12px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--cnfg);
+  line-height: 1.4;
+}
+
+.pdfold__no {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--fg);
+  opacity: 0.62;
+}
+
+.pdside__hint {
+  margin: auto 4px 0;
+  padding-top: 12px;
+  font-family: var(--font-cn);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+}
+
+/* ── 右侧：详情滚动区 ───────────────────────────────────── */
 .pd {
   display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   background:
-    radial-gradient(120% 60% at 78% -10%, rgba(127, 185, 164, 0.14), transparent 60%),
+    radial-gradient(120% 60% at 78% -10%, rgba(127, 185, 164, 0.12), transparent 60%),
     linear-gradient(180deg, #fbfdf9 0%, #f7faf6 46%, #f2f7f2 100%);
+  border: 1px solid rgba(20, 22, 26, 0.08);
+  border-radius: 0 18px 18px 0;
+  box-shadow: 0 20px 60px -34px rgba(22, 38, 30, 0.55);
   scroll-behavior: smooth;
 }
 
@@ -26,8 +191,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 13px clamp(18px, 4vw, 44px);
-  background: rgba(250, 253, 249, 0.84);
+  padding: 9px clamp(14px, 2vw, 26px);
+  background: rgba(250, 253, 249, 0.88);
   backdrop-filter: blur(14px) saturate(1.1);
   border-bottom: 1px solid rgba(20, 22, 26, 0.07);
 }
@@ -103,9 +268,9 @@
 .pd__doc {
   position: relative;
   width: 100%;
-  max-width: 1080px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: clamp(36px, 6vh, 78px) clamp(20px, 5vw, 56px) 0;
+  padding: clamp(22px, 3.2vh, 38px) clamp(18px, 2.6vw, 34px) 0;
   animation: pdIn 0.5s var(--ease-out);
 }
 
@@ -188,9 +353,9 @@
 .pd__title {
   position: relative;
   z-index: 1;
-  margin: 18px 0 0;
+  margin: 12px 0 0;
   font-family: var(--font-cn-serif);
-  font-size: clamp(34px, 5.4vw, 66px);
+  font-size: clamp(26px, 2.9vw, 40px);
   font-weight: 900;
   line-height: 1.08;
   letter-spacing: -0.015em;
@@ -200,21 +365,21 @@
 .pd__en {
   position: relative;
   z-index: 1;
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   font-family: var(--font-black);
-  font-size: clamp(13px, 1.5vw, 17px);
-  letter-spacing: 0.26em;
+  font-size: clamp(11px, 1vw, 13px);
+  letter-spacing: 0.22em;
   color: #5c9b85;
 }
 
 .pd__lede {
   position: relative;
   z-index: 1;
-  max-width: 64ch;
-  margin: clamp(22px, 3.4vh, 32px) 0 0;
+  max-width: 68ch;
+  margin: clamp(14px, 2vh, 22px) 0 0;
   font-family: var(--font-cn);
-  font-size: clamp(15px, 1.75vw, 17.5px);
-  line-height: 1.9;
+  font-size: clamp(13px, 1.05vw, 15px);
+  line-height: 1.78;
   color: var(--ink-soft);
 }
 
@@ -222,11 +387,11 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 80px 1fr;
-  gap: 18px;
+  grid-template-columns: 72px 1fr;
+  gap: 14px;
   align-items: start;
-  margin-top: clamp(24px, 3.6vh, 34px);
-  padding-top: 18px;
+  margin-top: clamp(16px, 2.2vh, 24px);
+  padding-top: 12px;
   border-top: 1px solid rgba(20, 22, 26, 0.12);
 }
 
@@ -240,8 +405,8 @@
 
 .pd__rolev {
   font-family: var(--font-cn);
-  font-size: clamp(14px, 1.6vw, 15.5px);
-  line-height: 1.75;
+  font-size: clamp(12.5px, 1vw, 14px);
+  line-height: 1.7;
   color: var(--ink);
 }
 
@@ -250,29 +415,29 @@
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 22px 0 0;
+  gap: 6px;
+  margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .pd__tag {
   font-family: var(--font-cn);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: #3c5f52;
   background: rgba(255, 255, 255, 0.86);
   border: 1px solid rgba(127, 185, 164, 0.34);
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 4px 11px;
 }
 
 /* ── 数据 ───────────────────────────────────────────── */
 .pd__metrics {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin: clamp(30px, 5vh, 46px) 0 0;
+  gap: 9px;
+  margin: clamp(18px, 2.4vh, 28px) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -280,16 +445,16 @@
 .pd__metric {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 20px 20px 18px;
-  border-radius: 18px;
+  gap: 4px;
+  padding: 13px 14px 12px;
+  border-radius: 12px;
   border: 1px solid rgba(127, 185, 164, 0.26);
   background: linear-gradient(158deg, #edf6f1 0%, #f9fcf9 74%);
 }
 
 .pd__metricv {
   font-family: var(--font-black);
-  font-size: clamp(24px, 2.9vw, 36px);
+  font-size: clamp(19px, 1.8vw, 26px);
   line-height: 1;
   letter-spacing: -0.01em;
   color: #2f6b57;
@@ -297,15 +462,15 @@
 
 .pd__metrick {
   font-family: var(--font-cn);
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+  letter-spacing: 0.05em;
   color: #6b7d75;
 }
 
 /* ── 分区标题 ───────────────────────────────────────── */
 .pd__sec {
-  margin-top: clamp(44px, 7vh, 72px);
-  scroll-margin-top: 84px;
+  margin-top: clamp(26px, 3.4vh, 42px);
+  scroll-margin-top: 68px;
 }
 
 .pd__sechead {
@@ -313,8 +478,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 16px;
-  padding-top: 16px;
-  margin-bottom: 24px;
+  padding-top: 12px;
+  margin-bottom: 14px;
   border-top: 1px solid rgba(20, 22, 26, 0.12);
 }
 
@@ -330,7 +495,7 @@
 .pd__seccn {
   margin: 0;
   font-family: var(--font-cn-serif);
-  font-size: clamp(20px, 2.5vw, 27px);
+  font-size: clamp(17px, 1.7vw, 22px);
   font-weight: 900;
   letter-spacing: 0.01em;
   color: var(--ink);
@@ -393,8 +558,8 @@
 
 /* 手机截图：自带机身，只补投影 */
 .pd__shot--phone .pd__shotbtn {
-  height: clamp(360px, 50vh, 540px);
-  border-radius: 26px;
+  height: clamp(280px, 38vh, 420px);
+  border-radius: 24px;
   background: #fff;
   box-shadow: 0 20px 44px -20px rgba(18, 34, 28, 0.45), 0 2px 0 rgba(255, 255, 255, 0.6) inset;
 }
@@ -406,7 +571,7 @@
 
 /* 宽屏截图 */
 .pd__shot--wide {
-  width: min(880px, 82vw);
+  width: min(660px, 100%);
 }
 
 .pd__shot--wide .pd__shotbtn {
@@ -424,9 +589,9 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 8px;
   font-family: var(--font-cn);
-  font-size: 12px;
+  font-size: 11px;
   letter-spacing: 0.03em;
   color: var(--ink-soft);
 }
@@ -702,9 +867,9 @@
 
 /* ── 底部：下一个项目 ───────────────────────────────── */
 .pd__foot {
-  max-width: 1080px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: clamp(56px, 9vh, 96px) clamp(20px, 5vw, 56px) clamp(48px, 8vh, 80px);
+  padding: clamp(30px, 4.4vh, 52px) clamp(18px, 2.6vw, 34px) clamp(28px, 4vh, 44px);
 }
 
 .pd__next {
@@ -727,7 +892,7 @@
 
 .pd__nextt {
   font-family: var(--font-cn-serif);
-  font-size: clamp(22px, 3vw, 34px);
+  font-size: clamp(18px, 1.9vw, 25px);
   font-weight: 900;
   line-height: 1.2;
   color: var(--ink);
@@ -890,6 +1055,25 @@
 }
 
 /* ── 响应式 ─────────────────────────────────────────── */
+/* 窄屏放不下左栏：收起文件夹墙，详情回到满宽，仍保留四周留边 */
+@media (max-width: 900px) {
+  .pdside {
+    display: none;
+  }
+
+  .pdshell {
+    padding: 0;
+    background: var(--paper);
+    backdrop-filter: none;
+  }
+
+  .pd {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
 @media (max-width: 900px) {
   .pd__ghost {
     display: none;
@@ -931,7 +1115,7 @@
   }
 
   .pd__title {
-    font-size: clamp(30px, 9vw, 42px);
+    font-size: clamp(25px, 7vw, 34px);
   }
 
   .pd__rolemrow {
@@ -955,13 +1139,13 @@
 
   /* 截图轨道向两侧出血，滑动时手感更宽 */
   .pd__railwrap {
-    margin: 0 calc(-1 * clamp(20px, 5vw, 56px));
+    margin: 0 calc(-1 * clamp(18px, 2.6vw, 34px));
   }
 
   .pd__rail {
-    padding-left: clamp(20px, 5vw, 56px);
-    padding-right: clamp(20px, 5vw, 56px);
-    scroll-padding-inline: clamp(20px, 5vw, 56px);
+    padding-left: clamp(18px, 2.6vw, 34px);
+    padding-right: clamp(18px, 2.6vw, 34px);
+    scroll-padding-inline: clamp(18px, 2.6vw, 34px);
   }
 
   .pd__railbtn {
