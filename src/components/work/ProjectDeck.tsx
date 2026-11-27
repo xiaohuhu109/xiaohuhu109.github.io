@@ -9,12 +9,11 @@ import './projectdeck.css'
 /**
  * 五个项目的产品详情视图。
  *
- * 点任意一个作品文件夹都会进这里，默认定位到该文件夹对应的项目，
- * 之后用顶部箭头 / 底部圆点 / 方向键在五个项目之间切换。
+ * 点任意一个作品文件夹都会进这里，默认定位到该文件夹对应的项目。
+ * 切换项目只走左侧的迷你文件夹导航；底部不再有翻页控件。
  *
- * 和上一版的区别：以前是纯文字横滑，现在每个项目是一页可以往下读的详情
- * —— 定位、职责、数据、产品截图、功能模块、技术架构、亮点、收获，
- * 对应招聘方真正会看的东西。整页纵向滚动，横向拖拽留给截图轨道。
+ * 每个项目是一页可以往下读的详情 —— 定位、职责、数据、产品截图、
+ * 功能模块、技术架构、亮点、收获。右侧详情纵向滚动，横向拖拽留给截图轨道。
  */
 export default function ProjectDeck() {
   const workView = useStore((s) => s.workView)
@@ -39,7 +38,6 @@ export default function ProjectDeck() {
   }, [go])
 
   const p = PROJECTS[idx]
-  const next = PROJECTS[(idx + 1) % PROJECTS.length]
 
   /* 换项目回到顶部，并把当前项目同步回 store，
      这样退回文件夹再进来时还停在刚才看的那一个 */
@@ -98,48 +96,11 @@ export default function ProjectDeck() {
           <span className="pd__barcount">
             <b>{p.no}</b> / {String(PROJECTS.length).padStart(2, '0')}
           </span>
-          <div className="pd__barseg">
-            <button type="button" onClick={() => go(-1)} aria-label="上一个项目">
-              ←
-            </button>
-            <button type="button" onClick={() => go(1)} aria-label="下一个项目">
-              →
-            </button>
-          </div>
           <CloseButton />
         </div>
       </div>
 
       <ProjectDetail project={p} key={p.id} />
-
-      <footer className="pd__foot">
-        <button type="button" className="pd__next" onClick={() => go(1)}>
-          <span className="pd__nextk">NEXT PROJECT / {next.no}</span>
-          <span className="pd__nextt">{next.title}</span>
-          <span className="pd__nexten">{next.en}</span>
-          <span className="pd__nextarrow" aria-hidden>
-            →
-          </span>
-        </button>
-
-        <div className="pd__dots" role="tablist" aria-label="切换项目">
-          {PROJECTS.map((proj, i) => (
-            <button
-              type="button"
-              key={proj.id}
-              role="tab"
-              aria-selected={i === idx}
-              className={'pd__dot' + (i === idx ? ' is-on' : '')}
-              onClick={() => jump(i)}
-              aria-label={`${proj.no} ${proj.title}`}
-            >
-              {proj.no}
-            </button>
-          ))}
-        </div>
-
-        <p className="pd__hint">← → 方向键切换项目 · Esc 返回作品文件夹 · 截图可点开放大</p>
-      </footer>
       </div>
     </div>
   )
