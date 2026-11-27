@@ -2,24 +2,32 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PROJECTS } from '../../data/content'
 import { useStore } from '../../store'
 import BackToFolders from './BackToFolders'
+import CloseButton from '../overlays/CloseButton'
+import ProjectDetail from './ProjectDetail'
 import './projectdeck.css'
 
 /**
- * 五个项目的统一纯文字横滑展示。
+ * 五个项目的产品详情视图。
  *
  * 点任意一个作品文件夹都会进这里，默认定位到该文件夹对应的项目，
- * 之后用左右箭头 / 键盘方向键 / 拖拽横滑在五个项目之间切换。
- * 全程纯文字，不放项目截图（用户已定的形式）。
+ * 之后用顶部箭头 / 底部圆点 / 方向键在五个项目之间切换。
+ *
+ * 和上一版的区别：以前是纯文字横滑，现在每个项目是一页可以往下读的详情
+ * —— 定位、职责、数据、产品截图、功能模块、技术架构、亮点、收获，
+ * 对应招聘方真正会看的东西。整页纵向滚动，横向拖拽留给截图轨道。
  */
 export default function ProjectDeck() {
   const workView = useStore((s) => s.workView)
+  const setWorkView = useStore((s) => s.setWorkView)
   const initial = Math.max(0, PROJECTS.findIndex((p) => p.id === workView))
   const [idx, setIdx] = useState(initial)
-  const drag = useRef<{ x: number; active: boolean; moved: number }>({ x: 0, active: false, moved: 0 })
+  const scroller = useRef<HTMLDivElement>(null)
 
   const go = useCallback((dir: number) => {
     setIdx((i) => (i + dir + PROJECTS.length) % PROJECTS.length)
   }, [])
+
+  const jump = useCallback((i: number) => setIdx(i), [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -30,67 +38,66 @@ export default function ProjectDeck() {
     return () => window.removeEventListener('keydown', onKey)
   }, [go])
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    drag.current = { x: e.clientX, active: true, moved: 0 }
-  }
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag.current.active) return
-    drag.current.moved = e.clientX - drag.current.x
-  }
-  const onPointerUp = () => {
-    if (!drag.current.active) return
-    const dx = drag.current.moved
-    if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1)
-    drag.current.active = false
-    drag.current.moved = 0
-  }
-
   const p = PROJECTS[idx]
+  const next = PROJECTS[(idx + 1) % PROJECTS.length]
+
+  /* 换项目回到顶部，并把当前项目同步回 store，
+     这样退回文件夹再进来时还停在刚才看的那一个 */
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0, behavior: 'auto' })
+    if (p.id !== useStore.getState().workView) setWorkView(p.id)
+  }, [p.id, setWorkView])
 
   return (
-    <div className="wv pd" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
-      <BackToFolders />
-      <div className="pd__stage">
-        <div className="pd__head">
-          <span className="pd__kicker">SELECTED WORK / {p.no} — {PROJECTS.length.toString().padStart(2, '0')}</span>
-          <h1 className="pd__title">{p.title}</h1>
-          <p className="pd__en">{p.en}</p>
-          <p className="pd__cat">{p.category}</p>
-        </div>
-
-        <p className="pd__desc">{p.desc}</p>
-
-        <div className="pd__highlights">
-          {p.highlights.map((h) => (
-            <div className="pd__row" key={h.k}>
-              <span className="pd__row-k">{h.k}</span>
-              <span className="pd__row-v">{h.v}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="pd__tags">
-          {p.tags.map((t) => <span className="pd__tag" key={t}>{t}</span>)}
+    <div className="wv pd" ref={scroller}>
+      <div className="pd__bar">
+        <BackToFolders />
+        <div className="pd__barright">
+          <span className="pd__barcount">
+            <b>{p.no}</b> / {String(PROJECTS.length).padStart(2, '0')}
+          </span>
+          <div className="pd__barseg">
+            <button type="button" onClick={() => go(-1)} aria-label="上一个项目">
+              ←
+            </button>
+            <button type="button" onClick={() => go(1)} aria-label="下一个项目">
+              →
+            </button>
+          </div>
+          <CloseButton />
         </div>
       </div>
 
-      <div className="pd__nav">
-        <button type="button" className="pd__arrow" onClick={() => go(-1)} aria-label="上一个项目">←</button>
-        <div className="pd__dots">
+      <ProjectDetail project={p} key={p.id} />
+
+      <footer className="pd__foot">
+        <button type="button" className="pd__next" onClick={() => go(1)}>
+          <span className="pd__nextk">NEXT PROJECT / {next.no}</span>
+          <span className="pd__nextt">{next.title}</span>
+          <span className="pd__nexten">{next.en}</span>
+          <span className="pd__nextarrow" aria-hidden>
+            →
+          </span>
+        </button>
+
+        <div className="pd__dots" role="tablist" aria-label="切换项目">
           {PROJECTS.map((proj, i) => (
             <button
               type="button"
               key={proj.id}
+              role="tab"
+              aria-selected={i === idx}
               className={'pd__dot' + (i === idx ? ' is-on' : '')}
-              onClick={() => setIdx(i)}
-              aria-label={`查看项目 ${i + 1}：${proj.title}`}
-            />
+              onClick={() => jump(i)}
+              aria-label={`${proj.no} ${proj.title}`}
+            >
+              {proj.no}
+            </button>
           ))}
         </div>
-        <span className="pd__count">{idx + 1} / {PROJECTS.length}</span>
-        <button type="button" className="pd__arrow" onClick={() => go(1)} aria-label="下一个项目">→</button>
-      </div>
-      <p className="pd__hint">← → 方向键 / 拖拽横滑切换项目</p>
+
+        <p className="pd__hint">← → 方向键切换项目 · Esc 返回作品文件夹 · 截图可点开放大</p>
+      </footer>
     </div>
   )
 }
