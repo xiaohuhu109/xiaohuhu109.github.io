@@ -7,11 +7,12 @@ import './overlay.css'
 import './contact.css'
 
 /**
- * CONTACT —— 打字机写信（静态站，无后端）。
+ * CONTACT —— 打字机写信（静态站，借 FormSubmit 转发，无自有后端）。
  *
  * 用户在真实表单里打字：每敲一下，信纸底部的键帽条给一次下压反馈；
- * 「装信封 · 寄出」用 mailto 打开访客自己的邮件客户端，主题正文自动填好，
- * 另给「复制内容」兜底。没有任何内容会被发送到本站服务器。
+ * 「装信封 · 寄出」把信件 POST 到 FormSubmit 的 ajax 端点，由它转发到本人邮箱，
+ * 无需自建后端。fetch 失败时退回 mailto（打开访客邮件客户端），另有「复制内容」兜底。
+ * 收件邮箱取自 profile.json 的「邮箱」字段，工作台改邮箱即时联动。
  */
 
 type Draft = { name: string; email: string; topic: string; message: string }
@@ -58,17 +59,41 @@ export default function ContactBoard() {
     d.message.trim(),
   ].join('\n')
 
-  const send = () => {
+  /** 首次向 FormSubmit 提交某邮箱时，它会发一封确认邮件；本人点确认后转发才生效 */
+  const formEndpoint = `https://formsubmit.co/ajax/${encodeURIComponent(p.邮箱)}`
+
+  const send = async () => {
     if (!d.message.trim()) {
       setStatus('先写点什么，再装信封寄出')
       return
     }
     setSending(true)
-    const subject = encodeURIComponent(`[${d.topic}] ${d.name || '访客'} 的留言`)
-    window.location.href = `mailto:${p.邮箱}?subject=${subject}&body=${encodeURIComponent(letter)}`
-    setStatus('已打开邮件应用，请在那里点发送')
-    window.clearTimeout(sendTimer.current)
-    sendTimer.current = window.setTimeout(() => setSending(false), 1100)
+    setStatus('正在装信封…')
+    try {
+      const res = await fetch(formEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name: d.name || '访客',
+          email: d.email || '未留回信邮箱',
+          subject: `留言主题：${d.topic}`,
+          message: d.message.trim(),
+          _subject: `[${d.topic}] ${d.name || '访客'} 的留言`,
+          _captcha: 'false',
+        }),
+      })
+      if (!res.ok) throw new Error('submit failed: ' + res.status)
+      setD(EMPTY)
+      setStatus('已寄出，我会尽快回复你')
+    } catch {
+      // 网络失败/被拦时退回 mailto，保证访客总能联系到
+      const subject = encodeURIComponent(`[${d.topic}] ${d.name || '访客'} 的留言`)
+      window.location.href = `mailto:${p.邮箱}?subject=${subject}&body=${encodeURIComponent(letter)}`
+      setStatus('已打开邮件应用，请在那里点发送')
+    } finally {
+      window.clearTimeout(sendTimer.current)
+      sendTimer.current = window.setTimeout(() => setSending(false), 1100)
+    }
   }
 
   const copy = async () => {
@@ -179,7 +204,7 @@ export default function ContactBoard() {
                 <button type="submit" className="cb__btn">装信封 · 寄出</button>
                 <button type="button" className="cb__btn cb__btn--ghost" onClick={copy}>复制内容</button>
               </div>
-              <p className="cb__demo">本地写信 · 寄出会打开你的邮件应用，本站不会保存或发送内容</p>
+              <p className="cb__demo">寄出后信件会直接发到我的邮箱，请留下回信方式</p>
               <p className="cb__sr" aria-live="polite">{status}</p>
             </form>
           </section>
