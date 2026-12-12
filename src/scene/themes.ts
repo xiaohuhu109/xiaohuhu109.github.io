@@ -3,16 +3,18 @@
  *
  * ── 为什么要分 preset 而不是一个 PALETTE 常量 ──────────────────
  * 用户要先看效果再定色，所以配色必须是「可切换的数据」而不是写死的常量。
- * 每个 preset 同时带两样东西：
+ * 每个 preset 同时带三样东西：
  *   palette —— 柜体各部分（门面 / 柜壳 / 柜腔 / 把手 / 隔板）
- *   room    —— 画面背景的柔光层，必须跟着主色一起换，
+ *   room    —— 画面背景的柔光底，必须跟着主色一起换，
  *              否则米白柜体配薄荷背景会糊成一片脏绿。
+ *   bokeh   —— 背景散景光斑的粉彩配色，盖在 room 之上、柜体之后，
+ *              缓慢漂移给画面空气感；同样跟主色联动。
  *
  * 选中哪个由 src/content/theme.json 的 preset 决定；
  * 临时对比用网址参数 ?theme=xxx，不改文件。
  *
  * ── 加一套新配色 ──────────────────────────────────────────────
- * 复制一整块 (palette + room)，改 id 和颜色即可，
+ * 复制一整块 (palette + room + bokeh)，改 id 和颜色即可，
  * 然后在 src/content/README.md 的可选值里补一行。
  * ========================================================================== */
 
@@ -48,6 +50,8 @@ export type Theme = {
   palette: Palette
   /** .hero 的 background 简写：三处偏心光斑 + 中间白顶 + 竖向落差 */
   room: string
+  /** 背景散景光斑的粉彩色，6 色循环；跟主色一起换 */
+  bokeh: readonly string[]
 }
 
 const room = (
@@ -87,6 +91,7 @@ export const THEMES: Record<string, Theme> = {
       ['#ddedef', 'rgba(221, 237, 239, 0)'],
       ['#f7faf7', '#f1f6f1', '#e8f0eb'],
     ),
+    bokeh: ['#bfe3d3', '#f6d9c4', '#e9cbe4', '#c6dcf2', '#f2e6bf', '#ffffff'],
   },
 
   cream: {
@@ -111,6 +116,7 @@ export const THEMES: Record<string, Theme> = {
       ['#efe4d2', 'rgba(239, 228, 210, 0)'],
       ['#fbf7ef', '#f7f1e6', '#f0e8da'],
     ),
+    bokeh: ['#e6d3b0', '#f2cdc2', '#e8d8bc', '#d6dfc4', '#f5e0c0', '#ffffff'],
   },
 
   mist: {
@@ -135,6 +141,7 @@ export const THEMES: Record<string, Theme> = {
       ['#dee9f2', 'rgba(222, 233, 242, 0)'],
       ['#f6f9fc', '#eff4f9', '#e7eef6'],
     ),
+    bokeh: ['#c2daf0', '#d8cbe8', '#f0cfd8', '#cbe0e4', '#f0e4c4', '#ffffff'],
   },
 
   clay: {
@@ -159,6 +166,7 @@ export const THEMES: Record<string, Theme> = {
       ['#f3e3e1', 'rgba(243, 227, 225, 0)'],
       ['#fbf5f2', '#f7eeea', '#f0e6e2'],
     ),
+    bokeh: ['#e8c0b4', '#f0d4c4', '#e4c8dc', '#d8d2e8', '#f2dfc0', '#ffffff'],
   },
 
   sage: {
@@ -183,6 +191,7 @@ export const THEMES: Record<string, Theme> = {
       ['#d8e4e2', 'rgba(216, 228, 226, 0)'],
       ['#f2f6f1', '#eaf0e8', '#e0e9df'],
     ),
+    bokeh: ['#c2d8c4', '#e6d9b8', '#d8cce0', '#c4dcd8', '#e8dcc0', '#ffffff'],
   },
 }
 

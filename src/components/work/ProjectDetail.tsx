@@ -28,7 +28,7 @@ function SectionHead({ en, cn, note }: { en: string; cn: string; note?: string }
  */
 export default function ProjectDetail({ project: p }: { project: Project }) {
   const rail = useRef<HTMLDivElement>(null)
-  const drag = useRef({ on: false, x: 0, left: 0, moved: 0 })
+  const drag = useRef({ on: false, x: 0, left: 0, moved: 0, captured: false })
   const [canL, setCanL] = useState(false)
   const [canR, setCanR] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
@@ -87,14 +87,19 @@ export default function ProjectDetail({ project: p }: { project: Project }) {
     el.scrollBy({ left: dir * Math.max(280, el.clientWidth * 0.72), behavior: 'smooth' })
   }
 
-  /* 鼠标按住拖动横滑（触屏交给浏览器原生 pan-x） */
+  /*
+   * 鼠标按住拖动横滑（触屏交给浏览器原生 pan-x）。
+   *
+   * 关键：不能在 pointerdown 就 setPointerCapture。指针一旦被 rail 捕获，
+   * pointerup 会重定向到 rail，浏览器就不会把 click 合成到截图按钮上，
+   * 「点开放大」会彻底失效。改成移动超过阈值才捕获——纯点击时按钮照常
+   * 收到 click，真正拖动时才锁定指针保证横滑不丢。
+   */
   const onDown = (e: React.PointerEvent) => {
     if (e.pointerType !== 'mouse') return
     const el = rail.current
     if (!el) return
-    drag.current = { on: true, x: e.clientX, left: el.scrollLeft, moved: 0 }
-    el.setPointerCapture(e.pointerId)
-    el.classList.add('is-drag')
+    drag.current = { on: true, x: e.clientX, left: el.scrollLeft, moved: 0, captured: false }
   }
   const onMove = (e: React.PointerEvent) => {
     if (!drag.current.on) return
@@ -102,14 +107,24 @@ export default function ProjectDetail({ project: p }: { project: Project }) {
     if (!el) return
     const dx = e.clientX - drag.current.x
     drag.current.moved = Math.max(drag.current.moved, Math.abs(dx))
-    el.scrollLeft = drag.current.left - dx
+    if (!drag.current.captured && drag.current.moved > 4) {
+      el.setPointerCapture(e.pointerId)
+      drag.current.captured = true
+      el.classList.add('is-drag')
+    }
+    if (drag.current.captured) el.scrollLeft = drag.current.left - dx
   }
   const onUp = (e: React.PointerEvent) => {
     if (!drag.current.on) return
     const el = rail.current
     drag.current.on = false
-    el?.classList.remove('is-drag')
-    if (el?.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
+    if (el) {
+      el.classList.remove('is-drag')
+      if (drag.current.captured && el.hasPointerCapture(e.pointerId)) {
+        el.releasePointerCapture(e.pointerId)
+      }
+    }
+    drag.current.captured = false
   }
 
   const openShot = (i: number) => {

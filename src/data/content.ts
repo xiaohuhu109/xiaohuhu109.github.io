@@ -45,7 +45,7 @@ export const SITE = {
 export const HERO = {
   kicker: "2027 GRAD · PRODUCT DESIGN & PLANNING",
   title: ['把想法', '做成', '能用的产品'],
-  sub: '产品策划 / 产品经理方向 · 计算机科学与技术背景 · 能自己把 PRD 写成能跑的 Demo',
+  sub: '产品策划 / 产品经理方向 · 计算机科学与技术背景',
   proof: '微信小程序 0→1 独立上线 · ToB 企业网盘 AI 全栈实习 · 学生会活动策划 10+ 场',
   status: `2027 届 · ${P.到岗状态}`,
 }
@@ -630,44 +630,4 @@ export const WEBSITES = [
   },
 ]
 
-/* ── CONTACT：软木板便签 ─────────────────────────────── */
-export const NOTE_COLORS = ['#cfe0c3', '#f0e6a8', '#e8b7b7', '#a9c9dd', '#e5cfe0', '#d8cdb8']
-
-/*
- * 联系软木板上的四张初始便签。文字全部来自 profile.json：
- * 留空的项自动显示成「待填写」，填了就显示真实内容。
- */
-export const SEED_NOTES = [
-  {
-    id: 's1',
-    text: `邮箱\n${P.邮箱 || '待填写'}`,
-    color: '#cfe0c3',
-    x: 12,
-    y: 38,
-    rot: -3,
-  },
-  {
-    id: 's2',
-    text: `微信\n${P.微信号 || '待填写'}`,
-    color: '#f0e6a8',
-    x: 66,
-    y: 10,
-    rot: 3,
-  },
-  {
-    id: 's3',
-    text: `简历 PDF\n${P.简历文件 ? '已就位' : '待上传'}`,
-    color: '#e8b7b7',
-    x: 74,
-    y: 34,
-    rot: -2,
-  },
-  {
-    id: 's4',
-    text: `GitHub\n${P.GitHub ? '已就位' : '待填写'}`,
-    color: '#a9c9dd',
-    x: 8,
-    y: 12,
-    rot: -4,
-  },
-]
+/* CONTACT 浮层已改为打字机写信，旧的软木板便签常量已移除。 */

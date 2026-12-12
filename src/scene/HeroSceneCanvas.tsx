@@ -3,8 +3,9 @@ import { Suspense, useMemo } from 'react'
 import { NoToneMapping } from 'three'
 import { useEditorStore, useEditMode, useSelect, useSelection, useStickers } from '../editor/editorStore'
 import { useSceneCapabilities } from '../store'
+import BokehBackdrop from './BokehBackdrop'
 import CameraRig from './CameraRig'
-import { AmbienceFar, AmbienceGrade, AmbienceNear } from './Ambience'
+import { AmbienceGrade } from './Ambience'
 import { APPROACH_KEYS } from './cameraPath'
 import LightsAndShadows from './LightsAndShadows'
 import LockerModel from './LockerModel'
@@ -87,16 +88,28 @@ function DoorTwoInnerContent({ interactive }: { interactive: boolean }) {
 export default function HeroSceneCanvas() {
   const caps = useSceneCapabilities()
   const query = new URLSearchParams(location.search)
-  // 背景柔光跟着当前主色走：工作台里换预设，背景一起变
+  // 背景柔光与散景都跟着当前主色走：工作台里换预设，背景一起变
   const themeId = useEditorStore((s) => s.draft.themeId)
-  const room = (THEMES[themeId] ?? THEMES.mint).room
+  const theme = THEMES[themeId] ?? THEMES.mint
 
   const debugGrid = import.meta.env.DEV && query.get('grid') === '1'
 
   return (
-    <div className="hero" style={{ background: room }}>
-      {/* 远景尘埃排在 canvas 之前：会被柜体挡住，形成"柜子后面有空气"的纵深 */}
-      <AmbienceFar />
+    <div
+      className="hero"
+      style={{
+        /*
+         * 底层是按参考图 1:1 生成的粉彩散景背景图；原 room 渐变留作图片
+         * 加载失败时的兜底，并继续随主题切换（图片本身是固定的 mist 风格）。
+         * Canvas 背景透明，柜体直接站在图片上。
+         */
+        backgroundImage: `url("${import.meta.env.BASE_URL}assets/bg/bokeh-backdrop.webp"), ${theme.room}`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
+      {/* 动态光斑作为极轻的点缀层：底图已是柔焦散景，这里只补缓慢漂移 */}
+      <BokehBackdrop colors={theme.bokeh} />
       <Canvas
         className="hero__canvas"
         /*
@@ -195,8 +208,6 @@ export default function HeroSceneCanvas() {
         <WorldHotspots />
         <CameraReturn />
       </Canvas>
-      {/* 近景浮尘排在 canvas 之后：从柜体前面掠过，补上前后景深 */}
-      <AmbienceNear />
       <AmbienceGrade />
       <ZoomControls />
       {debugGrid && <div className="hero__calib" aria-hidden />}

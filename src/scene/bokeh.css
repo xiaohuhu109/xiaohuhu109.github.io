@@ -1,0 +1,73 @@
+/* 背景散景层：大光斑、强虚化、粉彩、缓慢漂移。
+   全部 pointer-events: none，不参与拾取与手势。
+   容器不设 z-index / mix-blend / opacity / filter —— 任何一个都会创建层叠
+   上下文，把子光斑的 mix-blend-mode 隔离在 .bk 内部，粉彩就贴不到 .hero
+   的底色上。靠 DOM 顺序压在 Canvas 之前即可（两者都是 z-index:auto 的定位
+   元素，后出现的 Canvas 自然盖在上面）。 */
+
+.bk {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.bk__o {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--sz);
+  height: var(--sz);
+  margin: calc(var(--sz) / -2);
+  border-radius: 50%;
+  /*
+   * 中心一小段实色再一路软化到全透明 —— 散景光球的特征。
+   * 叠加 blur 把渐变带进一步揉开，避免出现任何硬边或"实心圆点"。
+   */
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--c) 0%,
+    var(--c) 32%,
+    transparent 70%
+  );
+  filter: blur(var(--blur));
+  mix-blend-mode: var(--blend);
+  opacity: var(--o);
+  will-change: transform, opacity;
+  animation: bk-drift var(--dur) ease-in-out var(--delay) infinite alternate;
+}
+
+/* 白高光斑额外给一点柔光晕，读起来像在发光而不是白色圆片 */
+.bk__o[style*='--blend: normal'] {
+  box-shadow: 0 0 40px 12px rgba(255, 255, 255, 0.35);
+}
+
+/*
+ * 漂移 + 轻微呼吸。终点不是原点的镜像，alternate 往返时才不会像钟摆；
+ * scale 只在 0.94–1.08 之间，呼吸感很轻，不会变成"闪烁"。
+ */
+@keyframes bk-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(var(--dx), var(--dy), 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(calc(var(--dx) * -0.7), calc(var(--dy) * 0.9), 0) scale(0.94);
+  }
+}
+
+/* 窄屏少给几颗：16 个大光斑 + blur 的合成层在中低端手机上会吃显存，
+   小画幅也用不到这么多。保留前 9 颗已经足够铺满。 */
+@media (max-width: 640px) {
+  .bk__o:nth-child(n + 10) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bk__o {
+    animation: none;
+  }
+}

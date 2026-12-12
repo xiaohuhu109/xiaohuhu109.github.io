@@ -1,7 +1,19 @@
 {
-  "_说明": "门上四件 3D 实体（三张拍立得 + 海报）的大小与角度。scale=1 为原始大小，rot 单位为度。位置请直接在场景里拖动，工作台的『实体微调』页也能调这两项。",
-  "polaroidTop": { "scale": 1, "rot": -1.7 },
-  "polaroidLeft": { "scale": 1, "rot": 6 },
-  "polaroidRight": { "scale": 1, "rot": -5.2 },
-  "poster": { "scale": 1, "rot": -2 }
+  "_说明": "门上四件 3D 实体（三张拍立得 + 海报）的大小与角度。scale=1 为原始大小，rot 单位为度。位置直接在场景里拖动。",
+  "polaroidTop": {
+    "scale": 1,
+    "rot": -1.7
+  },
+  "polaroidLeft": {
+    "scale": 1,
+    "rot": 6
+  },
+  "polaroidRight": {
+    "scale": 1,
+    "rot": -5.2
+  },
+  "poster": {
+    "scale": 1,
+    "rot": -2
+  }
 }

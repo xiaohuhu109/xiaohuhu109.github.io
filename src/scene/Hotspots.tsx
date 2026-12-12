@@ -1,7 +1,7 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AdditiveBlending, Vector3, type Group, type Mesh } from 'three'
+import { AdditiveBlending, CanvasTexture, SRGBColorSpace, Vector3, type Group, type Mesh } from 'three'
 import { isSettled } from '../experience/experienceMachine'
 import { useSceneCapabilities, useSceneState, useStore } from '../store'
 import { currentPose, flyTo, releaseCamera } from './cameraDirector'
@@ -19,6 +19,32 @@ const RIPPLE_MS = 420
 
 const _v = new Vector3()
 const _normal = new Vector3()
+
+/**
+ * 柔和的青色光晕纹理，替代原先的生硬蓝圈。
+ * 中心与最外缘都透明，只有一圈羽化的光晕，贴在物件上不会切出硬边。
+ * 模块级只生成一次，四个热点共用同一张纹理。
+ */
+let glowTex: CanvasTexture | null = null
+function getGlowTexture(): CanvasTexture {
+  if (glowTex) return glowTex
+  const size = 256
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  g.addColorStop(0.0, 'rgba(126, 214, 236, 0)')
+  g.addColorStop(0.5, 'rgba(126, 214, 236, 0)')
+  g.addColorStop(0.65, 'rgba(126, 214, 236, 0.26)')
+  g.addColorStop(0.76, 'rgba(178, 240, 250, 0.62)')
+  g.addColorStop(0.88, 'rgba(126, 214, 236, 0.22)')
+  g.addColorStop(1.0, 'rgba(126, 214, 236, 0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, size, size)
+  glowTex = new CanvasTexture(canvas)
+  glowTex.colorSpace = SRGBColorSpace
+  return glowTex
+}
 
 /**
  * 一个柜内热点。
@@ -98,7 +124,9 @@ function Hotspot({ spec, enabled }: { spec: HotspotSpec; enabled: boolean }) {
       return
     }
     r.visible = true
-    const s = radius * (0.5 + u * 1.15)
+    // plane 的光晕峰值半径约为 0.38×边长，比原来的 ring(外径1) 小，
+    // 乘 2.35 补偿，扩散幅度才和旧版一致
+    const s = radius * 2.35 * (0.5 + u * 1.15)
     r.scale.set(s, s, 1)
     const m = r.material as { opacity: number }
     m.opacity = 0.85 * (1 - u) ** 2
@@ -113,24 +141,23 @@ function Hotspot({ spec, enabled }: { spec: HotspotSpec; enabled: boolean }) {
       position={[spec.at[0], spec.at[1], spec.at[2]]}
       name={`Hotspot_${spec.id}`}
     >
-      {/* hover / focus 的静态圆环 */}
-      <mesh visible={on} scale={[radius, radius, 1]} renderOrder={20}>
-        <ringGeometry args={[0.9, 1, 56]} />
+      {/* hover / focus 的柔和光晕：取代原先那圈生硬的蓝描边 */}
+      <mesh visible={on} scale={[radius * 2.35, radius * 2.35, 1]} renderOrder={20}>
+        <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
-          color="#2ea7d4"
+          map={getGlowTexture()}
           transparent
-          opacity={0.55}
           depthTest={false}
           depthWrite={false}
           toneMapped={false}
         />
       </mesh>
 
-      {/* 点击的扩散圆环 */}
+      {/* 点击的扩散光晕 */}
       <mesh ref={ripple} visible={false} renderOrder={21}>
-        <ringGeometry args={[0.82, 1, 56]} />
+        <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
-          color="#2ea7d4"
+          map={getGlowTexture()}
           transparent
           opacity={0}
           depthTest={false}
