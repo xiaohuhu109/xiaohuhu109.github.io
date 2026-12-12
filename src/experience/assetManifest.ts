@@ -130,7 +130,9 @@ function decal(
     decode: 'img-decode',
     fallback: null,
     onFail: 'degrade',
-    timeoutMs: 8_000,
+    // 图集约 420KB，国内手机网络实测可达 29s；8s 太短会误判首屏资源失败。
+    // 放宽到 30s 让慢网等得到，图片本身不变、不影响清晰度。
+    timeoutMs: 30_000,
     license: LICENSE_TODO,
     version,
     variants: [],
@@ -494,7 +496,8 @@ const RETRY_BACKOFF = [350, 1_000]
  * 首屏加载硬预算。到点仍未结算的项一律按各自的 onFail 就地结算，
  * 保证 Loader 无论如何都会在这个时间内走完 100%，不会永久卡住。
  */
-const HARD_DEADLINE_MS = 12_000
+// 单项超时（图集 30s）要能跑完，全局硬预算必须 ≥ 它，否则会被 watchdog 提前结算成失败。
+const HARD_DEADLINE_MS = 32_000
 
 const runtimes: AssetRuntime[] = BLOCKING_ASSETS.map((entry) => ({
   entry,
