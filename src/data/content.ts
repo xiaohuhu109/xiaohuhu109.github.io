@@ -115,7 +115,7 @@ export const SKILLS: SkillCard[] = [
     rows: [
       { k: 'THINKING', v: '需求分析 / 用户路径 / 竞品调研' },
       { k: 'DOCUMENT', v: 'PRD / 原型 / 流程图' },
-      { k: 'TOOL', v: 'Figma / Axure / XMind' },
+      { k: 'TOOL', v: 'Figma / XMind' },
     ],
     bg: '#7fb9a4',
     fg: '#ffffff',
@@ -127,7 +127,7 @@ export const SKILLS: SkillCard[] = [
     desc: '以排版、色彩与组件规范建立清晰且一致的界面秩序。',
     rows: [
       { k: 'INTERFACE', v: 'Figma / 组件库 / 设计系统' },
-      { k: 'GRAPHIC', v: 'Photoshop / Illustrator' },
+      { k: 'GRAPHIC', v: 'Photoshop' },
       { k: 'MOTION', v: 'CSS 动效 / Three.js' },
     ],
     bg: '#e8b7b7',
@@ -141,7 +141,7 @@ export const SKILLS: SkillCard[] = [
     rows: [
       { k: 'LANGUAGE', v: 'Go / Python / JavaScript' },
       { k: 'FRAMEWORK', v: 'Gin / Vue3 / React / Three.js' },
-      { k: 'AI & DELIVERY', v: 'Docker / Gitea / AI 辅助开发' },
+      { k: 'AI & DELIVERY', v: 'Docker / Git / AI Agent & Prompt' },
     ],
     bg: '#ffffff',
     fg: '#14161a',
